@@ -47,7 +47,7 @@
       border-radius: 8px;
       font: inherit;
     }
-    input:focus, select:focus, button:focus-visible, a:focus-visible {
+    input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-visible {
       outline: 3px solid #87b7ff;
       outline-offset: 2px;
     }
@@ -62,15 +62,6 @@
     button:disabled, input:disabled, select:disabled { opacity: .58; cursor: not-allowed; }
     .secondary { color: #143267; background: #fff; }
     .secondary:hover:not(:disabled) { color: #fff; }
-    .folder-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(140px, .75fr) auto;
-      align-items: end;
-      gap: 10px;
-      margin: 14px 0;
-    }
-    .folder-row label { margin-top: 0; }
-    .folder-row button { width: auto; min-width: 108px; }
     .hint { margin: 6px 0 0; color: #536581; font-size: .9rem; }
     .status { margin: 14px 0 0; padding: 12px; border-radius: 8px; background: #edf3fc; white-space: pre-line; }
     .status[data-kind="error"] { color: #801d1d; background: #fff0ef; }
@@ -79,12 +70,15 @@
     .file-list { margin: 10px 0 0; padding: 0; list-style: none; }
     .file-list li { padding: 10px 0; border-top: 1px solid #e3e8f0; overflow-wrap: anywhere; }
     .file-list a { color: #17408b; }
-    .hidden { display: none; }
-    .danger { color: #6b7890; font-size: .9rem; }
+    .hidden { display: none !important; }
+    .invite-output { display: flex; gap: 10px; align-items: end; }
+    .invite-output input { font-family: ui-monospace, Consolas, monospace; }
+    details { margin-top: 20px; }
+    summary { cursor: pointer; font-weight: 650; }
+    .folder-admin-tools { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e3e8f0; }
     @media (max-width: 640px) {
       .grid { grid-template-columns: 1fr; gap: 0; }
-      .folder-row { grid-template-columns: 1fr; }
-      .folder-row button { width: 100%; }
+      .invite-output { align-items: stretch; flex-direction: column; }
       .brand { align-items: flex-start; }
     }
   </style>
@@ -98,78 +92,86 @@
   </header>
   <main>
     <h1>Upload past questions</h1>
-    <p class="intro">Organize PDFs by University, Level, Semester, and Program. Changes are committed directly to your GitHub repository.</p>
+    <p class="intro">Approved contributors can upload PDFs from their phones. Uploads go to GitHub in the existing University → Level → Semester → Program structure.</p>
 
-    <section class="card" aria-labelledby="connection-title">
-      <h2 id="connection-title">1. Connect to GitHub</h2>
-      <div class="grid">
-        <div>
-          <label for="owner">GitHub owner</label>
-          <input id="owner" value="SCodeGit" autocomplete="off">
-        </div>
-        <div>
-          <label for="repo">Repository</label>
-          <input id="repo" value="trial" autocomplete="off">
-        </div>
-        <div>
-          <label for="branch">Branch</label>
-          <input id="branch" value="main" autocomplete="off">
-        </div>
-        <div>
-          <label for="token">Fine-grained personal access token</label>
-          <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste token for this session">
+    <section class="card" aria-labelledby="access-title">
+      <h2 id="access-title">1. Contributor access</h2>
+      <div id="auth-forms">
+        <form id="invite-form">
+          <label for="invite-code">Invite code</label>
+          <div class="grid">
+            <input id="invite-code" autocomplete="one-time-code" required minlength="32" maxlength="32" placeholder="Enter your one-time invite code">
+            <button type="submit">Redeem invite</button>
+          </div>
+        </form>
+        <details id="admin-login-details">
+          <summary>Administrator sign in</summary>
+          <form id="admin-login-form">
+            <label for="admin-password">Administrator password</label>
+            <div class="grid">
+              <input id="admin-password" type="password" autocomplete="current-password" required>
+              <button type="submit">Sign in as administrator</button>
+            </div>
+          </form>
+        </details>
+      </div>
+      <div id="session-state" class="hidden">
+        <p id="session-label" class="hint"></p>
+        <button id="logout" class="secondary" type="button">Sign out</button>
+      </div>
+      <p id="access-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="admin-panel" class="card hidden" aria-labelledby="admin-title">
+      <h2 id="admin-title">Administrator · issue contributor invite</h2>
+      <p class="hint">Create a one-use code after confirming who should have access. Send the code privately; it expires in 48 hours.</p>
+      <button id="issue-invite" type="button">Create invite code</button>
+      <div id="invite-result" class="hidden">
+        <label for="invite-output">Share this code privately (shown only once)</label>
+        <div class="invite-output">
+          <input id="invite-output" readonly>
+          <button id="copy-invite" class="secondary" type="button">Copy code</button>
         </div>
       </div>
-      <p class="hint">Give the token access to this repository with Contents: Read and write. It is used only for GitHub API requests and is not saved in this browser or project.</p>
-      <p class="danger">Never paste a token into the public site, a source file, or GitHub. Disconnecting or closing this page clears the session token.</p>
-      <button id="connect" type="button">Connect to repository</button>
-      <button id="disconnect" class="secondary hidden" type="button">Disconnect</button>
-      <p id="connection-status" class="status" role="status" aria-live="polite"></p>
+      <p id="admin-status" class="status" role="status" aria-live="polite"></p>
     </section>
 
     <section id="workspace" class="card hidden" aria-labelledby="structure-title">
-      <h2 id="structure-title">2. Choose or create the destination</h2>
-      <p class="hint">New folders are created with a hidden placeholder file so GitHub keeps the folder in the same hierarchy as the public site.</p>
-      <div class="folder-row">
+      <h2 id="structure-title">2. Choose a destination</h2>
+      <p class="hint">Contributors can upload into existing folders. Administrators can add a folder beneath the current selection.</p>
+      <div class="grid">
         <div>
           <label for="university">University</label>
           <select id="university" disabled><option value="">Select University</option></select>
         </div>
-        <input id="new-university" aria-label="New university name" placeholder="New university name">
-        <button type="button" data-create="0">Add university</button>
-      </div>
-      <div class="folder-row">
         <div>
           <label for="level">Level</label>
           <select id="level" disabled><option value="">Select Level</option></select>
         </div>
-        <input id="new-level" aria-label="New level name" placeholder="New level name" disabled>
-        <button type="button" data-create="1" disabled>Add level</button>
-      </div>
-      <div class="folder-row">
         <div>
           <label for="semester">Semester</label>
           <select id="semester" disabled><option value="">Select Semester</option></select>
         </div>
-        <input id="new-semester" aria-label="New semester name" placeholder="New semester name" disabled>
-        <button type="button" data-create="2" disabled>Add semester</button>
-      </div>
-      <div class="folder-row">
         <div>
           <label for="program">Program</label>
           <select id="program" disabled><option value="">Select Program</option></select>
         </div>
-        <input id="new-program" aria-label="New program name" placeholder="New program name" disabled>
-        <button type="button" data-create="3" disabled>Add program</button>
+      </div>
+      <div id="folder-admin-tools" class="folder-admin-tools hidden">
+        <label for="new-folder-name">Add a folder under the current selection</label>
+        <div class="grid">
+          <input id="new-folder-name" placeholder="New folder name">
+          <button id="create-folder" type="button">Add folder</button>
+        </div>
       </div>
       <p id="structure-status" class="status" role="status" aria-live="polite"></p>
     </section>
 
     <section id="upload-card" class="card hidden" aria-labelledby="upload-title">
       <h2 id="upload-title">3. Upload PDFs</h2>
-      <label for="pdf-files">Select PDF files (up to 50 MB each)</label>
+      <label for="pdf-files">Select PDF files (up to 3 MB each)</label>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple>
-      <p class="hint">Files are added to the selected Program folder. Existing filenames are skipped to avoid accidental overwrites.</p>
+      <p class="hint">Uploads are published immediately to the selected Program folder. Existing filenames are not overwritten.</p>
       <button id="upload" type="button" disabled>Upload selected PDFs to GitHub</button>
       <p id="upload-status" class="status" role="status" aria-live="polite"></p>
       <h2>PDFs already in this Program</h2>
@@ -180,29 +182,27 @@
     (() => {
       "use strict";
 
-      const apiRoot = "https://api.github.com";
-      const maxFileSize = 50 * 1024 * 1024;
-      const ownerInput = document.getElementById("owner");
-      const repoInput = document.getElementById("repo");
-      const branchInput = document.getElementById("branch");
-      const tokenInput = document.getElementById("token");
-      const connectButton = document.getElementById("connect");
-      const disconnectButton = document.getElementById("disconnect");
-      const workspace = document.getElementById("workspace");
-      const uploadCard = document.getElementById("upload-card");
-      const connectionStatus = document.getElementById("connection-status");
+      const owner = "SCodeGit";
+      const repository = "trial";
+      const branch = "main";
+      const maxFileSize = 3 * 1024 * 1024;
+      const accessForms = document.getElementById("auth-forms");
+      const sessionState = document.getElementById("session-state");
+      const sessionLabel = document.getElementById("session-label");
+      const accessStatus = document.getElementById("access-status");
+      const adminStatus = document.getElementById("admin-status");
       const structureStatus = document.getElementById("structure-status");
       const uploadStatus = document.getElementById("upload-status");
-      const uploadButton = document.getElementById("upload");
-      const fileInput = document.getElementById("pdf-files");
-      const fileList = document.getElementById("file-list");
+      const adminPanel = document.getElementById("admin-panel");
+      const folderAdminTools = document.getElementById("folder-admin-tools");
+      const workspace = document.getElementById("workspace");
+      const uploadCard = document.getElementById("upload-card");
       const selectors = ["university", "level", "semester", "program"]
         .map((id) => document.getElementById(id));
-      const addInputs = ["new-university", "new-level", "new-semester", "new-program"]
-        .map((id) => document.getElementById(id));
-      const addButtons = Array.from(document.querySelectorAll("[data-create]"));
-      let token = "";
-      let repoInfo = null;
+      const fileInput = document.getElementById("pdf-files");
+      const uploadButton = document.getElementById("upload");
+      const createFolderButton = document.getElementById("create-folder");
+      let role = null;
       let existingPdfs = [];
       let busy = false;
 
@@ -212,89 +212,100 @@
         else delete element.dataset.kind;
       }
 
+      async function cmsRequest(action, data, method) {
+        const options = { method: method || "POST", credentials: "same-origin" };
+        if (options.method !== "GET") {
+          options.headers = { "Content-Type": "application/json" };
+          options.body = JSON.stringify(data || {});
+        }
+        let response;
+        try {
+          response = await fetch(`/api/cms?action=${encodeURIComponent(action)}`, options);
+        } catch {
+          throw new Error("Could not reach the secure upload service. Check your connection.");
+        }
+        let result;
+        try {
+          result = await response.json();
+        } catch {
+          throw new Error(`The upload service returned an unreadable response (HTTP ${response.status}).`);
+        }
+        if (!response.ok) throw new Error(result.error || `The upload service returned HTTP ${response.status}.`);
+        return result;
+      }
+
       function encodePath(path) {
         return path.split("/").map(encodeURIComponent).join("/");
       }
 
-      function apiUrl(path, includeRef) {
-        const url = new URL(`${apiRoot}/repos/${encodeURIComponent(repoInfo.owner)}/${encodeURIComponent(repoInfo.repo)}/contents/${encodePath(path)}`);
-        if (includeRef !== false) url.searchParams.set("ref", repoInfo.branch);
+      function githubFolderUrl(path) {
+        const base = `https://api.github.com/repos/${owner}/${repository}/contents`;
+        const url = new URL(path ? `${base}/${encodePath(path)}` : base);
+        url.searchParams.set("ref", branch);
         return url.toString();
       }
 
-      async function githubRequest(url, options) {
+      async function listFolder(path) {
         let response;
         try {
-          response = await fetch(url, {
-            ...options,
-            headers: {
-              Accept: "application/vnd.github+json",
-              Authorization: `Bearer ${token}`,
-              "X-GitHub-Api-Version": "2022-11-28",
-              ...(options && options.headers ? options.headers : {})
-            }
+          response = await fetch(githubFolderUrl(path), {
+            headers: { Accept: "application/vnd.github+json" }
           });
-        } catch (error) {
-          throw new Error("Could not reach api.github.com. Check your connection and try again.");
+        } catch {
+          throw new Error("Could not reach GitHub to load the folder list.");
         }
-
         let data;
         try {
           data = await response.json();
-        } catch (error) {
+        } catch {
           throw new Error(`GitHub returned an unreadable response (HTTP ${response.status}).`);
         }
         if (!response.ok) {
-          const detail = data && typeof data.message === "string" ? data.message : "Request failed.";
-          throw new Error(`GitHub API (HTTP ${response.status}): ${detail}`);
+          throw new Error(`GitHub API (HTTP ${response.status}): ${data.message || "Could not load this folder."}`);
         }
+        if (!Array.isArray(data)) throw new Error(`"${path}" is not a folder.`);
         return data;
       }
 
-      function contentsUrl(path) {
-        return apiUrl(path);
-      }
-
-      async function listFolder(path) {
-        const data = await githubRequest(contentsUrl(path), { method: "GET" });
-        if (!Array.isArray(data)) {
-          throw new Error(`Expected "${path || "repository root"}" to be a folder.`);
-        }
-        return data;
+      function selectedPath(index) {
+        return selectors[index].value || "";
       }
 
       function folderOptions(select, items, label) {
         select.replaceChildren(new Option(`Select ${label}`, ""));
         items.filter((item) => item.type === "dir").forEach((item) => {
-          const option = new Option(item.name, item.path);
-          select.add(option);
+          select.add(new Option(item.name, item.path));
         });
         select.disabled = false;
       }
 
-      function resetFrom(index) {
-        for (let i = index; i < selectors.length; i += 1) {
-          selectors[i].replaceChildren(new Option(`Select ${["University", "Level", "Semester", "Program"][i]}`, ""));
-          selectors[i].disabled = true;
-          addInputs[i].value = "";
-          addInputs[i].disabled = true;
-          addButtons[i].disabled = true;
-        }
-        if (index <= 3) {
-          existingPdfs = [];
-          fileList.replaceChildren();
-          const item = document.createElement("li");
-          item.className = "hint";
-          item.textContent = "Select a Program to list its PDFs.";
-          fileList.append(item);
-          uploadButton.disabled = true;
-        }
-        uploadStatus.textContent = "";
-        if (index <= 3) uploadCard.classList.toggle("hidden", !selectors[3].value);
+      function updateAdminFolderTools() {
+        const parentPath = [...selectors].reverse().find((select) => select.value);
+        const depth = parentPath ? parentPath.value.split("/").length : 0;
+        folderAdminTools.classList.toggle("hidden", role !== "admin");
+        createFolderButton.disabled = busy || role !== "admin" || depth >= 4;
       }
 
-      function selectedPath(index) {
-        return selectors[index].value || "";
+      function updateUploadButton() {
+        uploadButton.disabled = busy || !role || !selectors[3].value || fileInput.files.length === 0;
+      }
+
+      function resetFrom(index) {
+        const labels = ["University", "Level", "Semester", "Program"];
+        for (let i = index; i < selectors.length; i += 1) {
+          selectors[i].replaceChildren(new Option(`Select ${labels[i]}`, ""));
+          selectors[i].disabled = true;
+        }
+        existingPdfs = [];
+        fileList.replaceChildren();
+        const item = document.createElement("li");
+        item.className = "hint";
+        item.textContent = "Select a Program to list its PDFs.";
+        fileList.append(item);
+        uploadCard.classList.add("hidden");
+        uploadStatus.textContent = "";
+        updateUploadButton();
+        updateAdminFolderTools();
       }
 
       async function loadFolders(index) {
@@ -303,8 +314,6 @@
         try {
           const items = await listFolder(path);
           folderOptions(selectors[index], items, ["University", "Level", "Semester", "Program"][index]);
-          addInputs[index].disabled = false;
-          addButtons[index].disabled = busy;
           setStatus(structureStatus, "");
         } catch (error) {
           setStatus(structureStatus, error.message, "error");
@@ -336,65 +345,92 @@
         updateUploadButton();
       }
 
-      function updateUploadButton() {
-        uploadButton.disabled = busy || !selectors[3].value || fileInput.files.length === 0;
+      function showSession(newRole) {
+        role = newRole;
+        accessForms.classList.add("hidden");
+        sessionState.classList.remove("hidden");
+        sessionLabel.textContent = role === "admin"
+          ? "Signed in as administrator. You can issue invite codes and manage folders."
+          : "Invite accepted. Uploads are published to GitHub immediately.";
+        adminPanel.classList.toggle("hidden", role !== "admin");
+        workspace.classList.remove("hidden");
+        updateAdminFolderTools();
+        resetFrom(0);
+        loadFolders(0);
       }
 
-      async function createFolder(index) {
-        const name = addInputs[index].value.trim();
-        if (!name || name === "." || name === ".." || /[\/\\]/.test(name)) {
-          setStatus(structureStatus, "Enter a folder name without slashes.", "error");
-          return;
-        }
-        const existing = Array.from(selectors[index].options)
-          .some((option) => option.value && option.textContent.toLowerCase() === name.toLowerCase());
-        if (existing) {
-          setStatus(structureStatus, "That folder already exists. Select it from the list.", "error");
-          return;
-        }
-
-        const parent = index === 0 ? "" : selectedPath(index - 1);
-        const folderPath = [parent, name].filter(Boolean).join("/");
-        setBusy(true);
-        setStatus(structureStatus, `Creating ${folderPath} in GitHub…`);
+      async function signInWithInvite(event) {
+        event.preventDefault();
+        setStatus(accessStatus, "Checking invite code…");
         try {
-          const placeholderPath = `${folderPath}/.gitkeep`;
-          const url = apiUrl(placeholderPath, false);
-          await githubRequest(url, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              message: `Add folder: ${folderPath}`,
-              content: "IyBmb2xkZXIgcGxhY2Vob2xkZXIK",
-              branch: repoInfo.branch
-            })
+          const result = await cmsRequest("redeem-invite", {
+            code: document.getElementById("invite-code").value.trim()
           });
-          addInputs[index].value = "";
-          await loadFolders(index);
-          const option = Array.from(selectors[index].options)
-            .find((entry) => entry.value === folderPath);
+          document.getElementById("invite-code").value = "";
+          setStatus(accessStatus, "Invite accepted.", "success");
+          showSession(result.role);
+        } catch (error) {
+          setStatus(accessStatus, error.message, "error");
+        }
+      }
+
+      async function signInAdmin(event) {
+        event.preventDefault();
+        setStatus(accessStatus, "Signing in…");
+        try {
+          const result = await cmsRequest("admin-login", {
+            password: document.getElementById("admin-password").value
+          });
+          document.getElementById("admin-password").value = "";
+          setStatus(accessStatus, "Administrator signed in.", "success");
+          showSession(result.role);
+        } catch (error) {
+          setStatus(accessStatus, error.message, "error");
+        }
+      }
+
+      async function issueInvite() {
+        setStatus(adminStatus, "Creating a one-time invite…");
+        try {
+          const result = await cmsRequest("create-invite", {});
+          document.getElementById("invite-output").value = result.code;
+          document.getElementById("invite-result").classList.remove("hidden");
+          setStatus(adminStatus, `Invite created. It expires at ${new Date(result.expiresAt).toLocaleString()}. Share it privately.`, "success");
+        } catch (error) {
+          setStatus(adminStatus, error.message, "error");
+        }
+      }
+
+      async function createFolder() {
+        const selected = [...selectors].reverse().find((select) => select.value);
+        const parentPath = selected ? selected.value : "";
+        const name = document.getElementById("new-folder-name").value.trim();
+        if (!name) {
+          setStatus(structureStatus, "Enter a folder name.", "error");
+          return;
+        }
+        busy = true;
+        updateAdminFolderTools();
+        setStatus(structureStatus, `Creating "${name}" in GitHub…`);
+        try {
+          const result = await cmsRequest("create-folder", { parentPath, name });
+          document.getElementById("new-folder-name").value = "";
+          const depth = parentPath ? parentPath.split("/").length : 0;
+          await loadFolders(depth);
+          const select = selectors[depth];
+          const option = Array.from(select.options).find((entry) => entry.value === result.path);
           if (option) {
-            selectors[index].value = folderPath;
-            selectors[index].dispatchEvent(new Event("change"));
+            select.value = result.path;
+            select.dispatchEvent(new Event("change"));
           }
-          setStatus(structureStatus, `Created ${folderPath}.`);
+          setStatus(structureStatus, `Created "${name}" in GitHub.`, "success");
         } catch (error) {
           setStatus(structureStatus, error.message, "error");
         } finally {
-          setBusy(false);
+          busy = false;
+          updateAdminFolderTools();
           updateUploadButton();
         }
-      }
-
-      function setBusy(value) {
-        busy = value;
-        connectButton.disabled = value;
-        disconnectButton.disabled = value;
-        addButtons.forEach((button) => {
-          const index = Number(button.dataset.create);
-          button.disabled = value || selectors[index].disabled;
-        });
-        updateUploadButton();
       }
 
       function fileToBase64(file) {
@@ -415,116 +451,64 @@
 
       async function uploadFiles() {
         const files = Array.from(fileInput.files);
-        if (!selectors[3].value || files.length === 0) {
+        const programPath = selectedPath(3);
+        if (!programPath || files.length === 0) {
           setStatus(uploadStatus, "Select a Program and at least one PDF.", "error");
           return;
         }
-        const path = selectedPath(3);
-        const knownNames = new Set(existingPdfs.map((file) => file.name.toLowerCase()));
+        busy = true;
+        updateUploadButton();
         const outcomes = [];
-        setBusy(true);
         for (const file of files) {
           if (!file.name.toLowerCase().endsWith(".pdf")) {
             outcomes.push(`${file.name}: skipped (only PDF files are allowed).`);
             continue;
           }
           if (file.size > maxFileSize) {
-            outcomes.push(`${file.name}: skipped (larger than 50 MB).`);
+            outcomes.push(`${file.name}: skipped (larger than 3 MB).`);
             continue;
           }
-          if (knownNames.has(file.name.toLowerCase())) {
+          if (existingPdfs.some((item) => item.name.toLowerCase() === file.name.toLowerCase())) {
             outcomes.push(`${file.name}: skipped (a file with this name already exists).`);
             continue;
           }
-          setStatus(uploadStatus, `Uploading ${file.name} to ${path}…`);
+          setStatus(uploadStatus, `Uploading ${file.name} to GitHub…`);
           try {
             const content = await fileToBase64(file);
-            await githubRequest(apiUrl(`${path}/${file.name}`, false), {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                message: `Upload past question: ${file.name}`,
-                content,
-                branch: repoInfo.branch
-              })
-            });
-            knownNames.add(file.name.toLowerCase());
-            outcomes.push(`${file.name}: uploaded.`);
+            await cmsRequest("upload", { programPath, fileName: file.name, content });
+            outcomes.push(`${file.name}: uploaded and published.`);
           } catch (error) {
             outcomes.push(`${file.name}: failed — ${error.message}`);
           }
         }
         fileInput.value = "";
         try {
-          const refreshed = await listFolder(path);
-          displayPdfs(refreshed);
+          displayPdfs(await listFolder(programPath));
         } catch (error) {
           outcomes.push(`Could not refresh the folder listing: ${error.message}`);
         }
-        setBusy(false);
-        const successCount = outcomes.filter((entry) => entry.endsWith(": uploaded.")).length;
-        const details = outcomes.join("\n");
-        setStatus(uploadStatus, `${successCount} of ${files.length} file(s) uploaded.\n${details}`, successCount === files.length ? "success" : "error");
+        busy = false;
+        updateUploadButton();
+        const successCount = outcomes.filter((entry) => entry.endsWith(": uploaded and published.")).length;
+        setStatus(uploadStatus, `${successCount} of ${files.length} file(s) uploaded.\n${outcomes.join("\n")}`, successCount === files.length ? "success" : "error");
       }
 
-      async function connect() {
-        const owner = ownerInput.value.trim();
-        const repo = repoInput.value.trim();
-        const branch = branchInput.value.trim();
-        const enteredToken = tokenInput.value.trim();
-        if (!owner || !repo || !branch || !enteredToken) {
-          setStatus(connectionStatus, "Enter the repository owner, name, branch, and token.", "error");
-          return;
-        }
-        if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) {
-          setStatus(connectionStatus, "Check the GitHub owner and repository name.", "error");
-          return;
-        }
-        token = enteredToken;
-        tokenInput.value = "";
-        repoInfo = { owner, repo, branch };
-        setBusy(true);
-        setStatus(connectionStatus, "Checking repository access…");
+      async function signOut() {
         try {
-          const repository = await githubRequest(`${apiRoot}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, { method: "GET" });
-          if (repository.permissions && repository.permissions.push === false) {
-            throw new Error("This token can read the repository but does not have permission to write to it.");
-          }
-          await githubRequest(`${apiRoot}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches/${encodeURIComponent(branch)}`, { method: "GET" });
-          workspace.classList.remove("hidden");
-          disconnectButton.classList.remove("hidden");
-          connectButton.classList.add("hidden");
-          ownerInput.disabled = true;
-          repoInput.disabled = true;
-          branchInput.disabled = true;
-          tokenInput.disabled = true;
-          setStatus(connectionStatus, `Connected to ${owner}/${repo} (${branch}). Token remains in memory only.`, "success");
-          resetFrom(0);
-          await loadFolders(0);
+          await cmsRequest("logout", {});
         } catch (error) {
-          token = "";
-          repoInfo = null;
-          setStatus(connectionStatus, error.message, "error");
-        } finally {
-          setBusy(false);
+          setStatus(accessStatus, error.message, "error");
+          return;
         }
-      }
-
-      function disconnect() {
-        token = "";
-        repoInfo = null;
-        existingPdfs = [];
+        role = null;
         workspace.classList.add("hidden");
         uploadCard.classList.add("hidden");
-        disconnectButton.classList.add("hidden");
-        connectButton.classList.remove("hidden");
-        ownerInput.disabled = false;
-        repoInput.disabled = false;
-        branchInput.disabled = false;
-        tokenInput.disabled = false;
-        tokenInput.value = "";
+        adminPanel.classList.add("hidden");
+        sessionState.classList.add("hidden");
+        accessForms.classList.remove("hidden");
+        document.getElementById("invite-result").classList.add("hidden");
         resetFrom(0);
-        setStatus(connectionStatus, "Disconnected. The session token has been cleared.");
+        setStatus(accessStatus, "Signed out.");
       }
 
       selectors.forEach((select, index) => {
@@ -545,13 +529,29 @@
         });
       });
 
-      addButtons.forEach((button) => {
-        button.addEventListener("click", () => createFolder(Number(button.dataset.create)));
+      document.getElementById("invite-form").addEventListener("submit", signInWithInvite);
+      document.getElementById("admin-login-form").addEventListener("submit", signInAdmin);
+      document.getElementById("issue-invite").addEventListener("click", issueInvite);
+      document.getElementById("logout").addEventListener("click", signOut);
+      document.getElementById("create-folder").addEventListener("click", createFolder);
+      document.getElementById("upload").addEventListener("click", uploadFiles);
+      document.getElementById("pdf-files").addEventListener("change", updateUploadButton);
+      document.getElementById("copy-invite").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById("invite-output").value);
+          setStatus(adminStatus, "Invite code copied.", "success");
+        } catch {
+          setStatus(adminStatus, "Copy was blocked. Select and copy the invite code manually.", "error");
+        }
       });
-      connectButton.addEventListener("click", connect);
-      disconnectButton.addEventListener("click", disconnect);
-      uploadButton.addEventListener("click", uploadFiles);
-      fileInput.addEventListener("change", updateUploadButton);
+
+      cmsRequest("session", null, "GET")
+        .then((result) => {
+          if (result.role) showSession(result.role);
+        })
+        .catch((error) => {
+          setStatus(accessStatus, error.message, "error");
+        });
     })();
   </script>
 </body>
