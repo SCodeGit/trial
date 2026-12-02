@@ -292,7 +292,7 @@
 
       function folderOptions(select, items, label) {
         select.replaceChildren(new Option(`Select ${label}`, ""));
-        items.filter((item) => item.type === "dir").forEach((item) => {
+        items.filter((item) => item.type === "dir" && !(select === selectors[0] && item.name.toLowerCase() === "api")).forEach((item) => {
           select.add(new Option(item.name, item.path));
         });
         select.disabled = false;
