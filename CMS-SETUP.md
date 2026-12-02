@@ -12,13 +12,22 @@ The Vercel project must deploy this repository from its root so that `/api/cms.j
 - `CMS_INVITE_PEPPER`: a different private random value of at least 32 characters used to protect invite-code hashes stored in the repository.
 - `CMS_SITE_ORIGIN`: `https://trial-two-peach.vercel.app` (update if the production site domain changes).
 
-Generate random values locally with:
+Generate two independent values in PowerShell with:
 
 ```powershell
-node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$sessionBytes = New-Object byte[] 32
+$pepperBytes = New-Object byte[] 32
+$rng.GetBytes($sessionBytes)
+$rng.GetBytes($pepperBytes)
+$sessionSecret = [Convert]::ToBase64String($sessionBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+$invitePepper = [Convert]::ToBase64String($pepperBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+"CMS_SESSION_SECRET=$sessionSecret"
+"CMS_INVITE_PEPPER=$invitePepper"
+$rng.Dispose()
 ```
 
-Generate separate values for `CMS_SESSION_SECRET` and `CMS_INVITE_PEPPER`. Store all secrets in Vercel Environment Variables, not in this folder, GitHub, or chat. If a GitHub token has been shared, revoke it and create a new one before adding it to Vercel.
+Copy each output directly into its matching Vercel Environment Variable. Store all secrets in Vercel, not in this folder, GitHub, or chat. If a GitHub token has been shared, revoke it and create a new one before adding it to Vercel.
 
 Optional repository settings default to the current site; override only if needed:
 
@@ -34,6 +43,6 @@ Optional repository settings default to the current site; override only if neede
 4. The contributor opens the CMS on a phone, redeems the code, chooses University → Level → Semester → Program, and uploads a PDF.
 5. Uploads are committed directly to the selected GitHub folder and published immediately. Existing filenames are not overwritten.
 
-Invite-code hashes (not the codes) are stored in `.cms-invites.json` in the public repository. Contributor sessions use secure, HTTP-only cookies. The GitHub token is never returned to the browser. The Vercel API accepts PDF files up to 3 MB because of the serverless request-size limit.
+Invite-code hashes (not the codes) are stored in `.cms-invites.json` in the public repository. Contributor sessions use secure, HTTP-only cookies. The GitHub token is never returned to the browser. The CMS supports PDF files up to 10 MB by encrypting temporary upload chunks before storing them as GitHub blobs, then committing the completed PDF to the selected folder.
 
 The public page reads folders and PDFs directly from the same GitHub repository. GitHub Pages or Vercel may take a short time to display newly committed files.

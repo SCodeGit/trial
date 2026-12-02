@@ -9,7 +9,8 @@ const INVITE_FILE = ".cms-invites.json";
 const SESSION_COOKIE = "scode_cms_session";
 const SESSION_MAX_AGE = 14 * 24 * 60 * 60;
 const ADMIN_MAX_AGE = 8 * 60 * 60;
-const MAX_PDF_BYTES = 3 * 1024 * 1024;
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
 const GITHUB_API = "https://api.github.com";
 
 function respond(res, status, value) {
@@ -106,17 +107,22 @@ function githubHeaders() {
 
 async function githubRequest(path, method, body) {
   const query = method === "GET" ? `?ref=${encodeURIComponent(BRANCH)}` : "";
-  const response = await fetch(
-    `${GITHUB_API}/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/contents/${githubPath(path)}${query}`,
-    {
-      method,
-      headers: {
-        ...githubHeaders(),
-        ...(body ? { "Content-Type": "application/json" } : {})
-      },
-      ...(body ? { body: JSON.stringify(body) } : {})
-    }
+  return githubApiRequest(
+    `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/contents/${githubPath(path)}${query}`,
+    method,
+    body
   );
+}
+
+async function githubApiRequest(path, method, body) {
+  const response = await fetch(`${GITHUB_API}${path}`, {
+    method,
+    headers: {
+      ...githubHeaders(),
+      ...(body ? { "Content-Type": "application/json" } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
   const text = await response.text();
   let data = null;
   if (text) {
@@ -181,6 +187,90 @@ function invitePepper() {
 function requireRole(session, role) {
   if (!session || (role === "admin" && session.role !== "admin")) {
     throw new Error(role === "admin" ? "Administrator sign-in is required." : "Redeem an invite code to upload.");
+  }
+  return session;
+}
+
+function validateFileName(fileName) {
+  if (typeof fileName !== "string" || fileName.length > 180 ||
+      !/^[^/\\\u0000-\u001f]+\.pdf$/i.test(fileName) ||
+      fileName === "." || fileName === "..") {
+    throw new Error("Choose a PDF file with a valid filename.");
+  }
+}
+
+function uploadEncryptionKey() {
+  return Buffer.from(crypto.hkdfSync(
+    "sha256",
+    Buffer.from(sessionSecret(), "utf8"),
+    Buffer.alloc(0),
+    Buffer.from("scode-cms-upload-chunks-v1"),
+    32
+  ));
+}
+
+function makeUploadTicket(session, upload) {
+  const payload = Buffer.from(JSON.stringify({
+    ...upload,
+    sessionNonce: session.nonce,
+    expiresAt: Date.now() + 60 * 60 * 1000
+  })).toString("base64url");
+  return `${payload}.${hmac(sessionSecret(), payload)}`;
+}
+
+function readUploadTicket(ticket, session) {
+  if (typeof ticket !== "string") throw new Error("The upload session is missing. Start the upload again.");
+  const parts = ticket.split(".");
+  if (parts.length !== 2 || !safeEqual(parts[1], hmac(sessionSecret(), parts[0]))) {
+    throw new Error("The upload session is invalid. Start the upload again.");
+  }
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+  } catch {
+    throw new Error("The upload session is invalid. Start the upload again.");
+  }
+  if (data.sessionNonce !== session.nonce || data.expiresAt <= Date.now() ||
+      typeof data.uploadId !== "string" || !/^[0-9a-f-]{36}$/.test(data.uploadId) ||
+      !Number.isInteger(data.fileSize) || data.fileSize < 5 || data.fileSize > MAX_PDF_BYTES ||
+      !Number.isInteger(data.chunkCount) ||
+      data.chunkCount !== Math.ceil(data.fileSize / UPLOAD_CHUNK_BYTES)) {
+    throw new Error("The upload session expired. Start the upload again.");
+  }
+  return data;
+}
+
+function encryptUploadChunk(upload, index, content) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", uploadEncryptionKey(), iv);
+  cipher.setAAD(Buffer.from(`${upload.uploadId}:${index}:${upload.fileSize}`));
+  const encrypted = Buffer.concat([cipher.update(content), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+}
+
+function decryptUploadChunk(upload, index, encrypted) {
+  if (encrypted.length < 28) throw new Error("A temporary upload chunk is incomplete.");
+  const iv = encrypted.subarray(0, 12);
+  const tag = encrypted.subarray(12, 28);
+  const ciphertext = encrypted.subarray(28);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", uploadEncryptionKey(), iv);
+  decipher.setAAD(Buffer.from(`${upload.uploadId}:${index}:${upload.fileSize}`));
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+}
+
+function expectedChunkSize(upload, index) {
+  if (index < upload.chunkCount - 1) return UPLOAD_CHUNK_BYTES;
+  return upload.fileSize - UPLOAD_CHUNK_BYTES * (upload.chunkCount - 1);
+}
+
+async function validateProgramFolder(path, fileName) {
+  const program = await githubRequest(path, "GET");
+  if (!Array.isArray(program)) throw new Error("The selected Program folder no longer exists.");
+  if (program.some((item) => item.type === "file" && item.name.toLowerCase() === fileName.toLowerCase())) {
+    const error = new Error("A file with this name already exists in the selected Program.");
+    error.status = 409;
+    throw error;
   }
 }
 
@@ -270,38 +360,87 @@ async function handleAction(req, res, action) {
     return respond(res, 201, { path: folderPath });
   }
 
-  if (action === "upload") {
-    requireRole(readSession(req), "contributor");
-    const path = body.programPath;
-    validatePath(path, 4);
-    const fileName = body.fileName;
-    if (typeof fileName !== "string" || fileName.length > 180 ||
-        !/^[^/\\\u0000-\u001f]+\.pdf$/i.test(fileName) ||
-        fileName === "." || fileName === "..") {
-      return respond(res, 400, { error: "Choose a PDF file with a valid filename." });
+  if (action === "upload-start") {
+    const session = requireRole(readSession(req), "contributor");
+    const programPath = body.programPath;
+    validatePath(programPath, 4);
+    validateFileName(body.fileName);
+    if (!Number.isInteger(body.fileSize) || body.fileSize < 5 || body.fileSize > MAX_PDF_BYTES) {
+      return respond(res, 413, { error: "PDF files must be 10 MB or smaller." });
     }
-    if (typeof body.content !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.content)) {
-      return respond(res, 400, { error: "The PDF content could not be read." });
+    await validateProgramFolder(programPath, body.fileName);
+    const fileSize = body.fileSize;
+    const chunkCount = Math.ceil(fileSize / UPLOAD_CHUNK_BYTES);
+    const uploadId = crypto.randomUUID();
+    const ticket = makeUploadTicket(session, {
+      uploadId,
+      programPath,
+      fileName: body.fileName,
+      fileSize,
+      chunkCount
+    });
+    return respond(res, 200, { ticket, chunkBytes: UPLOAD_CHUNK_BYTES, chunkCount });
+  }
+
+  if (action === "upload-chunk") {
+    const session = requireRole(readSession(req), "contributor");
+    const upload = readUploadTicket(body.ticket, session);
+    const index = body.index;
+    if (!Number.isInteger(index) || index < 0 || index >= upload.chunkCount) {
+      return respond(res, 400, { error: "The upload chunk number is invalid." });
+    }
+    if (typeof body.content !== "string" ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.content)) {
+      return respond(res, 400, { error: "The upload chunk could not be read." });
     }
     const content = Buffer.from(body.content, "base64");
-    if (content.length > MAX_PDF_BYTES) {
-      return respond(res, 413, { error: "PDF files must be 3 MB or smaller when uploaded from the web app." });
+    if (content.length !== expectedChunkSize(upload, index)) {
+      return respond(res, 400, { error: "The upload chunk has an unexpected size." });
     }
-    if (content.length < 5 || content.subarray(0, 5).toString("ascii") !== "%PDF-") {
-      return respond(res, 400, { error: "The selected file is not a valid PDF." });
-    }
+    const encrypted = encryptUploadChunk(upload, index, content);
+    const blob = await githubApiRequest(
+      `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/git/blobs`,
+      "POST",
+      { content: encrypted.toString("base64"), encoding: "base64" }
+    );
+    return respond(res, 201, { index, sha: blob.sha });
+  }
 
-    const program = await githubRequest(path, "GET");
-    if (!Array.isArray(program)) return respond(res, 400, { error: "The selected Program folder no longer exists." });
-    if (program.some((item) => item.type === "file" && item.name.toLowerCase() === fileName.toLowerCase())) {
-      return respond(res, 409, { error: "A file with this name already exists in the selected Program." });
+  if (action === "upload-finish") {
+    const session = requireRole(readSession(req), "contributor");
+    const upload = readUploadTicket(body.ticket, session);
+    if (!Array.isArray(body.chunks) || body.chunks.length !== upload.chunkCount ||
+        body.chunks.some((chunk, index) =>
+          !chunk || chunk.index !== index || typeof chunk.sha !== "string" || !/^[a-f0-9]{40}$/i.test(chunk.sha)
+        )) {
+      return respond(res, 400, { error: "The uploaded chunks are incomplete or invalid." });
     }
-    const uploaded = await githubRequest(`${path}/${fileName}`, "PUT", {
-      message: `Upload past question: ${fileName}`,
+    const contentChunks = await Promise.all(body.chunks.map(async (chunk, index) => {
+      const blob = await githubApiRequest(
+        `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/git/blobs/${chunk.sha}`,
+        "GET"
+      );
+      if (blob.encoding !== "base64" || typeof blob.content !== "string") {
+        throw new Error("GitHub returned an invalid temporary upload chunk.");
+      }
+      const encrypted = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
+      const content = decryptUploadChunk(upload, index, encrypted);
+      if (content.length !== expectedChunkSize(upload, index)) {
+        throw new Error("A temporary upload chunk has an unexpected size.");
+      }
+      return content;
+    }));
+    const content = Buffer.concat(contentChunks, upload.fileSize);
+    if (content.length !== upload.fileSize || content.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      return respond(res, 400, { error: "The selected file is not a complete PDF." });
+    }
+    await validateProgramFolder(upload.programPath, upload.fileName);
+    const uploaded = await githubRequest(`${upload.programPath}/${upload.fileName}`, "PUT", {
+      message: `Upload past question: ${upload.fileName}`,
       content: content.toString("base64"),
       branch: BRANCH
     });
-    return respond(res, 201, { fileName, commit: uploaded.commit.sha });
+    return respond(res, 201, { fileName: upload.fileName, commit: uploaded.commit.sha });
   }
 
   return respond(res, 404, { error: "Unknown CMS action." });
@@ -312,7 +451,7 @@ module.exports = async function cmsHandler(req, res) {
     if (req.method === "POST") {
       const contentLength = Number(req.headers["content-length"] || 0);
       if (contentLength > 4.2 * 1024 * 1024) {
-        return respond(res, 413, { error: "The request is too large. Upload a PDF no larger than 3 MB." });
+        return respond(res, 413, { error: "The upload request is too large. Retry using the CMS uploader." });
       }
     }
     return await handleAction(req, res, req.query && req.query.action);
