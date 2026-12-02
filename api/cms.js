@@ -6,6 +6,7 @@ const OWNER = process.env.CMS_GITHUB_OWNER || "SCodeGit";
 const REPOSITORY = process.env.CMS_GITHUB_REPOSITORY || "trial";
 const BRANCH = process.env.CMS_GITHUB_BRANCH || "main";
 const INVITE_FILE = ".cms-invites.json";
+const FILE_OWNERS_FILE = ".cms-file-owners.json";
 const SESSION_COOKIE = "scode_cms_session";
 const SESSION_MAX_AGE = 14 * 24 * 60 * 60;
 const ADMIN_MAX_AGE = 8 * 60 * 60;
@@ -37,12 +38,13 @@ function sessionSecret() {
   return value;
 }
 
-function makeSession(role, maxAge) {
+function makeSession(role, maxAge, sessionId) {
   const expiresAt = Date.now() + maxAge * 1000;
   const payload = Buffer.from(JSON.stringify({
     role,
     expiresAt,
-    nonce: crypto.randomBytes(16).toString("base64url")
+    nonce: crypto.randomBytes(16).toString("base64url"),
+    ...(sessionId ? { sessionId } : {})
   })).toString("base64url");
   return `${payload}.${hmac(sessionSecret(), payload)}`;
 }
@@ -66,11 +68,11 @@ function readSession(req) {
   }
 }
 
-function setSession(res, role) {
+function setSession(res, role, sessionId) {
   const maxAge = role === "admin" ? ADMIN_MAX_AGE : SESSION_MAX_AGE;
   res.setHeader(
     "Set-Cookie",
-    `${SESSION_COOKIE}=${makeSession(role, maxAge)}; Path=/api/cms; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`
+    `${SESSION_COOKIE}=${makeSession(role, maxAge, sessionId)}; Path=/api/cms; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`
   );
 }
 
@@ -147,31 +149,164 @@ async function readInvites() {
     const content = Buffer.from(file.content.replace(/\s/g, ""), "base64").toString("utf8");
     const data = JSON.parse(content);
     if (!data || !Array.isArray(data.invites)) throw new Error("Invite data in GitHub is invalid.");
-    return { invites: data.invites, sha: file.sha };
+    return {
+      invites: data.invites,
+      sha: file.sha,
+      contributorsRevokedBefore: data.contributorsRevokedBefore || null
+    };
   } catch (error) {
-    if (error.status === 404) return { invites: [], sha: null };
+    if (error.status === 404) {
+      return { invites: [], sha: null, contributorsRevokedBefore: null };
+    }
     throw error;
   }
 }
 
-async function writeInvites(invites, sha) {
+async function writeInvites(invites, sha, contributorsRevokedBefore) {
   const body = {
     message: "Update CMS invite access",
-    content: Buffer.from(JSON.stringify({ invites }, null, 2)).toString("base64"),
+    content: Buffer.from(JSON.stringify({
+      invites,
+      ...(contributorsRevokedBefore ? { contributorsRevokedBefore } : {})
+    }, null, 2)).toString("base64"),
     branch: BRANCH
   };
   if (sha) body.sha = sha;
   return githubRequest(INVITE_FILE, "PUT", body);
 }
 
+function contributorNameKey() {
+  return Buffer.from(crypto.hkdfSync(
+    "sha256",
+    Buffer.from(invitePepper(), "utf8"),
+    Buffer.alloc(0),
+    Buffer.from("scode-cms-contributor-names-v1"),
+    32
+  ));
+}
+
+function encryptContributorName(name, inviteId) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", contributorNameKey(), iv);
+  cipher.setAAD(Buffer.from(inviteId));
+  const ciphertext = Buffer.concat([cipher.update(name, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString("base64url");
+}
+
+function decryptContributorName(encryptedName, inviteId) {
+  const encrypted = Buffer.from(encryptedName, "base64url");
+  if (encrypted.length < 28) throw new Error("Stored contributor information is invalid.");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", contributorNameKey(), encrypted.subarray(0, 12));
+  decipher.setAAD(Buffer.from(inviteId));
+  decipher.setAuthTag(encrypted.subarray(12, 28));
+  return Buffer.concat([
+    decipher.update(encrypted.subarray(28)),
+    decipher.final()
+  ]).toString("utf8");
+}
+
+function normalizeContributorName(value) {
+  if (typeof value !== "string") {
+    const error = new Error("Enter your name to redeem the invite.");
+    error.status = 400;
+    throw error;
+  }
+  const name = value.trim().replace(/\s+/g, " ");
+  if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) {
+    const error = new Error("Enter a name between 1 and 80 characters.");
+    error.status = 400;
+    throw error;
+  }
+  return name;
+}
+
+async function activeSession(req) {
+  const session = readSession(req);
+  if (!session || session.role !== "contributor") return session;
+  const { invites, contributorsRevokedBefore } = await readInvites();
+  const revokedBefore = Date.parse(contributorsRevokedBefore);
+  const issuedAt = session.expiresAt - SESSION_MAX_AGE * 1000;
+  if (Number.isFinite(revokedBefore) && issuedAt <= revokedBefore) return null;
+  if (!session.sessionId) return session;
+  const invitation = invites.find((item) => item.sessionId === session.sessionId);
+  const expiresAt = Date.parse(invitation && invitation.sessionExpiresAt);
+  if (!invitation || invitation.revokedAt || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    return null;
+  }
+  return {
+    ...session,
+    contributorName: decryptContributorName(invitation.encryptedName, invitation.id)
+  };
+}
+
+async function readFileOwners() {
+  try {
+    const file = await githubRequest(FILE_OWNERS_FILE, "GET");
+    const data = JSON.parse(Buffer.from(file.content.replace(/\s/g, ""), "base64").toString("utf8"));
+    if (!data || !Array.isArray(data.files) || data.files.some((entry) =>
+      !entry || typeof entry.path !== "string" || typeof entry.ownerNonce !== "string"
+    )) {
+      throw new Error("PDF ownership data in GitHub is invalid.");
+    }
+    return { files: data.files, sha: file.sha };
+  } catch (error) {
+    if (error.status === 404) return { files: [], sha: null };
+    throw error;
+  }
+}
+
+async function createGitBlob(content) {
+  return githubApiRequest(
+    `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/git/blobs`,
+    "POST",
+    { content: Buffer.from(content).toString("base64"), encoding: "base64" }
+  );
+}
+
+async function commitGitTree(message, entries) {
+  const repositoryPath = `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}`;
+  const reference = await githubApiRequest(
+    `${repositoryPath}/git/ref/heads/${githubPath(BRANCH)}`,
+    "GET"
+  );
+  const parentSha = reference.object.sha;
+  const parent = await githubApiRequest(`${repositoryPath}/git/commits/${parentSha}`, "GET");
+  const tree = await githubApiRequest(`${repositoryPath}/git/trees`, "POST", {
+    base_tree: parent.tree.sha,
+    tree: entries
+  });
+  const commit = await githubApiRequest(`${repositoryPath}/git/commits`, "POST", {
+    message,
+    tree: tree.sha,
+    parents: [parentSha]
+  });
+  await githubApiRequest(
+    `${repositoryPath}/git/refs/heads/${githubPath(BRANCH)}`,
+    "PATCH",
+    { sha: commit.sha, force: false }
+  );
+  return commit;
+}
+
+async function ownerManifestEntry(files) {
+  const blob = await createGitBlob(JSON.stringify({ files }, null, 2));
+  return { path: FILE_OWNERS_FILE, mode: "100644", type: "blob", sha: blob.sha };
+}
+
 function validatePath(path, expectedSegments) {
-  if (typeof path !== "string") throw new Error("Choose a destination folder.");
+  if (typeof path !== "string") {
+    const error = new Error("Choose a destination folder.");
+    error.status = 400;
+    throw error;
+  }
   const segments = path.split("/");
   if (segments.length !== expectedSegments || segments.some((segment) =>
     !segment || segment === "." || segment === ".." ||
     segment.trim() !== segment || /[\u0000-\u001f\\]/.test(segment)
   )) {
-    throw new Error("The selected GitHub folder path is invalid.");
+    const error = new Error("The selected GitHub folder path is invalid.");
+    error.status = 400;
+    throw error;
   }
   return segments;
 }
@@ -195,7 +330,9 @@ function validateFileName(fileName) {
   if (typeof fileName !== "string" || fileName.length > 180 ||
       !/^[^/\\\u0000-\u001f]+\.pdf$/i.test(fileName) ||
       fileName === "." || fileName === "..") {
-    throw new Error("Choose a PDF file with a valid filename.");
+    const error = new Error("Choose a PDF file with a valid filename.");
+    error.status = 400;
+    throw error;
   }
 }
 
@@ -276,8 +413,29 @@ async function validateProgramFolder(path, fileName) {
 
 async function handleAction(req, res, action) {
   if (req.method === "GET" && action === "session") {
-    const session = readSession(req);
-    return respond(res, 200, { role: session ? session.role : null });
+    const session = await activeSession(req);
+    return respond(res, 200, {
+      role: session ? session.role : null,
+      name: session && session.role === "contributor" ? session.contributorName || null : null
+    });
+  }
+
+  if (req.method === "GET" && action === "list-contributors") {
+    requireRole(readSession(req), "admin");
+    const { invites } = await readInvites();
+    const contributors = invites.filter((invite) => invite.sessionId).map((invite) => {
+      const expiresAt = Date.parse(invite.sessionExpiresAt);
+      const status = invite.revokedAt
+        ? "revoked"
+        : Number.isFinite(expiresAt) && expiresAt > Date.now() ? "active" : "expired";
+      return {
+        id: invite.id,
+        name: decryptContributorName(invite.encryptedName, invite.id),
+        createdAt: invite.usedAt,
+        status
+      };
+    });
+    return respond(res, 200, { contributors });
   }
 
   if (req.method !== "POST") {
@@ -304,16 +462,17 @@ async function handleAction(req, res, action) {
   if (action === "create-invite") {
     requireRole(readSession(req), "admin");
     const pepper = invitePepper();
-    const { invites, sha } = await readInvites();
+    const { invites, sha, contributorsRevokedBefore } = await readInvites();
     const now = new Date();
     const code = crypto.randomBytes(24).toString("base64url");
     invites.push({
+      id: crypto.randomUUID(),
       hash: hmac(pepper, code),
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString(),
       usedAt: null
     });
-    await writeInvites(invites, sha);
+    await writeInvites(invites, sha, contributorsRevokedBefore);
     return respond(res, 201, { code, expiresAt: invites[invites.length - 1].expiresAt });
   }
 
@@ -322,17 +481,57 @@ async function handleAction(req, res, action) {
     if (!/^[A-Za-z0-9_-]{32}$/.test(code)) {
       return respond(res, 400, { error: "Enter a valid invite code." });
     }
+    const contributorName = normalizeContributorName(body.name);
     const pepper = invitePepper();
-    const { invites, sha } = await readInvites();
+    const { invites, sha, contributorsRevokedBefore } = await readInvites();
     const codeHash = hmac(pepper, code);
     const invite = invites.find((item) => safeEqual(item.hash, codeHash));
     if (!invite || invite.usedAt || Date.parse(invite.expiresAt) <= Date.now()) {
       return respond(res, 401, { error: "That invite code is invalid, expired, or already used." });
     }
+    invite.id = invite.id || crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    invite.sessionId = sessionId;
+    invite.encryptedName = encryptContributorName(contributorName, invite.id);
+    invite.sessionExpiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000).toISOString();
+    invite.revokedAt = null;
     invite.usedAt = new Date().toISOString();
-    await writeInvites(invites, sha);
-    setSession(res, "contributor");
-    return respond(res, 200, { role: "contributor" });
+    await writeInvites(invites, sha, contributorsRevokedBefore);
+    setSession(res, "contributor", sessionId);
+    return respond(res, 200, { role: "contributor", name: contributorName });
+  }
+
+  if (action === "revoke-contributor") {
+    requireRole(readSession(req), "admin");
+    const id = typeof body.id === "string" ? body.id : "";
+    const { invites, sha, contributorsRevokedBefore } = await readInvites();
+    const invite = invites.find((item) => item.id === id && item.sessionId);
+    if (!invite) return respond(res, 404, { error: "The contributor session was not found." });
+    if (!invite.revokedAt) {
+      invite.revokedAt = new Date().toISOString();
+      await writeInvites(invites, sha, contributorsRevokedBefore);
+    }
+    return respond(res, 200, { ok: true });
+  }
+
+  if (action === "delete-contributor") {
+    requireRole(readSession(req), "admin");
+    const id = typeof body.id === "string" ? body.id : "";
+    const { invites, sha, contributorsRevokedBefore } = await readInvites();
+    const remaining = invites.filter((invite) => invite.id !== id || !invite.sessionId);
+    if (remaining.length === invites.length) {
+      return respond(res, 404, { error: "The contributor session was not found." });
+    }
+    await writeInvites(remaining, sha, contributorsRevokedBefore);
+    return respond(res, 200, { ok: true });
+  }
+
+  if (action === "clear-contributors") {
+    requireRole(readSession(req), "admin");
+    const { invites, sha } = await readInvites();
+    const clearedCount = invites.length;
+    await writeInvites([], sha, new Date().toISOString());
+    return respond(res, 200, { clearedCount });
   }
 
   if (action === "create-folder") {
@@ -360,8 +559,89 @@ async function handleAction(req, res, action) {
     return respond(res, 201, { path: folderPath });
   }
 
+  if (action === "file-permissions") {
+    const session = requireRole(await activeSession(req), "contributor");
+    const programPath = body.programPath;
+    validatePath(programPath, 4);
+    if (session.role === "admin") {
+      return respond(res, 200, { isAdmin: true, renameableNames: [] });
+    }
+    const { files } = await readFileOwners();
+    const prefix = `${programPath}/`;
+    const renameableNames = files
+      .filter((entry) => entry.ownerNonce === session.nonce && entry.path.startsWith(prefix))
+      .map((entry) => entry.path.slice(prefix.length));
+    return respond(res, 200, { isAdmin: false, renameableNames });
+  }
+
+  if (action === "rename-pdf") {
+    const session = requireRole(await activeSession(req), "contributor");
+    const programPath = body.programPath;
+    validatePath(programPath, 4);
+    validateFileName(body.oldName);
+    validateFileName(body.newName);
+    if (body.oldName === body.newName) {
+      return respond(res, 400, { error: "Choose a different filename." });
+    }
+    const sourcePath = `${programPath}/${body.oldName}`;
+    const targetPath = `${programPath}/${body.newName}`;
+    const program = await githubRequest(programPath, "GET");
+    if (!Array.isArray(program)) return respond(res, 400, { error: "The selected Program folder no longer exists." });
+    if (!program.some((item) => item.type === "file" && item.name === body.oldName)) {
+      return respond(res, 404, { error: "The PDF to rename no longer exists." });
+    }
+    if (program.some((item) =>
+      item.type === "file" && item.name.toLowerCase() === body.newName.toLowerCase() && item.name !== body.oldName
+    )) {
+      return respond(res, 409, { error: "A PDF with that filename already exists in this Program." });
+    }
+    const file = await githubRequest(sourcePath, "GET");
+    if (file.type !== "file" || typeof file.sha !== "string") {
+      return respond(res, 404, { error: "The PDF to rename no longer exists." });
+    }
+    const { files } = await readFileOwners();
+    const ownerIndex = files.findIndex((entry) => entry.path === sourcePath);
+    if (session.role !== "admin" &&
+        (ownerIndex < 0 || files[ownerIndex].ownerNonce !== session.nonce)) {
+      return respond(res, 403, { error: "You can rename only PDFs you uploaded. Ask an administrator for help." });
+    }
+    const entries = [
+      { path: sourcePath, mode: "100644", type: "blob", sha: null },
+      { path: targetPath, mode: "100644", type: "blob", sha: file.sha }
+    ];
+    if (ownerIndex >= 0) {
+      files[ownerIndex].path = targetPath;
+      entries.push(await ownerManifestEntry(files));
+    }
+    if (session.role !== "admin") {
+      requireRole(await activeSession(req), "contributor");
+    }
+    const commit = await commitGitTree(`Rename past question: ${body.oldName} to ${body.newName}`, entries);
+    return respond(res, 200, { oldName: body.oldName, newName: body.newName, commit: commit.sha });
+  }
+
+  if (action === "delete-pdf") {
+    requireRole(readSession(req), "admin");
+    const programPath = body.programPath;
+    validatePath(programPath, 4);
+    validateFileName(body.fileName);
+    const path = `${programPath}/${body.fileName}`;
+    const file = await githubRequest(path, "GET");
+    if (file.type !== "file" || typeof file.sha !== "string") {
+      return respond(res, 404, { error: "The PDF to delete no longer exists." });
+    }
+    const { files } = await readFileOwners();
+    const remainingFiles = files.filter((entry) => entry.path !== path);
+    const entries = [{ path, mode: "100644", type: "blob", sha: null }];
+    if (remainingFiles.length !== files.length) {
+      entries.push(await ownerManifestEntry(remainingFiles));
+    }
+    const commit = await commitGitTree(`Delete past question: ${body.fileName}`, entries);
+    return respond(res, 200, { fileName: body.fileName, commit: commit.sha });
+  }
+
   if (action === "upload-start") {
-    const session = requireRole(readSession(req), "contributor");
+    const session = requireRole(await activeSession(req), "contributor");
     const programPath = body.programPath;
     validatePath(programPath, 4);
     validateFileName(body.fileName);
@@ -383,7 +663,7 @@ async function handleAction(req, res, action) {
   }
 
   if (action === "upload-chunk") {
-    const session = requireRole(readSession(req), "contributor");
+    const session = requireRole(await activeSession(req), "contributor");
     const upload = readUploadTicket(body.ticket, session);
     const index = body.index;
     if (!Number.isInteger(index) || index < 0 || index >= upload.chunkCount) {
@@ -407,7 +687,7 @@ async function handleAction(req, res, action) {
   }
 
   if (action === "upload-finish") {
-    const session = requireRole(readSession(req), "contributor");
+    const session = requireRole(await activeSession(req), "contributor");
     const upload = readUploadTicket(body.ticket, session);
     if (!Array.isArray(body.chunks) || body.chunks.length !== upload.chunkCount ||
         body.chunks.some((chunk, index) =>
@@ -435,12 +715,20 @@ async function handleAction(req, res, action) {
       return respond(res, 400, { error: "The selected file is not a complete PDF." });
     }
     await validateProgramFolder(upload.programPath, upload.fileName);
-    const uploaded = await githubRequest(`${upload.programPath}/${upload.fileName}`, "PUT", {
-      message: `Upload past question: ${upload.fileName}`,
-      content: content.toString("base64"),
-      branch: BRANCH
-    });
-    return respond(res, 201, { fileName: upload.fileName, commit: uploaded.commit.sha });
+    const path = `${upload.programPath}/${upload.fileName}`;
+    const { files } = await readFileOwners();
+    if (files.some((entry) => entry.path === path)) {
+      return respond(res, 409, { error: "Ownership data already exists for a file with this name." });
+    }
+    const pdfBlob = await createGitBlob(content);
+    files.push({ path, ownerNonce: session.nonce });
+    const entries = [
+      { path, mode: "100644", type: "blob", sha: pdfBlob.sha },
+      await ownerManifestEntry(files)
+    ];
+    requireRole(await activeSession(req), "contributor");
+    const commit = await commitGitTree(`Upload past question: ${upload.fileName}`, entries);
+    return respond(res, 201, { fileName: upload.fileName, commit: commit.sha });
   }
 
   return respond(res, 404, { error: "Unknown CMS action." });

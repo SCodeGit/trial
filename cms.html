@@ -70,6 +70,11 @@
     .file-list { margin: 10px 0 0; padding: 0; list-style: none; }
     .file-list li { padding: 10px 0; border-top: 1px solid #e3e8f0; overflow-wrap: anywhere; }
     .file-list a { color: #17408b; }
+    .file-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .file-actions button { padding: 8px 12px; }
+    .contributor-list { margin: 10px 0 0; padding: 0; list-style: none; }
+    .contributor-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #e3e8f0; }
     .hidden { display: none !important; }
     .invite-output { display: flex; gap: 10px; align-items: end; }
     .invite-output input { font-family: ui-monospace, Consolas, monospace; }
@@ -80,6 +85,7 @@
       .grid { grid-template-columns: 1fr; gap: 0; }
       .invite-output { align-items: stretch; flex-direction: column; }
       .brand { align-items: flex-start; }
+      .file-row, .contributor-list li { align-items: flex-start; flex-direction: column; }
     }
   </style>
 </head>
@@ -98,6 +104,8 @@
       <h2 id="access-title">1. Contributor access</h2>
       <div id="auth-forms">
         <form id="invite-form">
+          <label for="contributor-name">Your name (not verified)</label>
+          <input id="contributor-name" autocomplete="name" maxlength="80" required>
           <label for="invite-code">Invite code</label>
           <div class="grid">
             <input id="invite-code" autocomplete="one-time-code" required minlength="32" maxlength="32" placeholder="Enter your one-time invite code">
@@ -133,6 +141,11 @@
           <button id="copy-invite" class="secondary" type="button">Copy code</button>
         </div>
       </div>
+      <h3>Contributor sessions</h3>
+      <p class="hint">Names are self-reported. Older unnamed sessions are not listed, but Clear all signs them out too.</p>
+      <ul id="contributor-list" class="contributor-list"><li class="hint">Loading contributor sessions…</li></ul>
+      <button id="clear-contributors" class="secondary" type="button">Clear all contributor access</button>
+      <p class="hint">Clearing signs out everyone and cancels unused invite codes. You will need to issue new invites.</p>
       <p id="admin-status" class="status" role="status" aria-live="polite"></p>
     </section>
 
@@ -172,6 +185,8 @@
       <label for="pdf-files">Select PDF files (up to 10 MB each)</label>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple>
       <p class="hint">Uploads are published immediately to the selected Program folder. Existing filenames are not overwritten.</p>
+      <p class="hint">Contributors can rename only PDFs with a tracked upload session; older files can be renamed by an administrator.</p>
+      <p id="admin-pdf-note" class="hint hidden">As administrator, you can rename or delete any PDF. Deleting removes it from the current site; GitHub history may retain earlier versions.</p>
       <button id="upload" type="button" disabled>Upload selected PDFs to GitHub</button>
       <p id="upload-status" class="status" role="status" aria-live="polite"></p>
       <h2>PDFs already in this Program</h2>
@@ -191,8 +206,10 @@
       const sessionLabel = document.getElementById("session-label");
       const accessStatus = document.getElementById("access-status");
       const adminStatus = document.getElementById("admin-status");
+      const contributorList = document.getElementById("contributor-list");
       const structureStatus = document.getElementById("structure-status");
       const uploadStatus = document.getElementById("upload-status");
+      const adminPdfNote = document.getElementById("admin-pdf-note");
       const adminPanel = document.getElementById("admin-panel");
       const folderAdminTools = document.getElementById("folder-admin-tools");
       const workspace = document.getElementById("workspace");
@@ -204,6 +221,7 @@
       const uploadButton = document.getElementById("upload");
       const createFolderButton = document.getElementById("create-folder");
       let role = null;
+      let contributorName = null;
       let existingPdfs = [];
       let busy = false;
 
@@ -321,7 +339,7 @@
         }
       }
 
-      function displayPdfs(items) {
+      function displayPdfs(items, permissions) {
         existingPdfs = items.filter((item) =>
           item.type === "file" && item.name.toLowerCase().endsWith(".pdf")
         );
@@ -335,29 +353,201 @@
         existingPdfs.forEach((file) => {
           const item = document.createElement("li");
           const link = document.createElement("a");
+          const row = document.createElement("div");
+          row.className = "file-row";
           link.href = file.download_url;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
           link.textContent = file.name;
-          item.append(link);
+          row.append(link);
+          const actions = document.createElement("div");
+          actions.className = "file-actions";
+          if (permissions.isAdmin || permissions.renameableNames.includes(file.name)) {
+            const rename = document.createElement("button");
+            rename.className = "secondary";
+            rename.type = "button";
+            rename.textContent = "Rename";
+            rename.disabled = busy;
+            rename.addEventListener("click", () => renamePdf(selectedPath(3), file.name));
+            actions.append(rename);
+          }
+          if (permissions.isAdmin) {
+            const remove = document.createElement("button");
+            remove.className = "secondary";
+            remove.type = "button";
+            remove.textContent = "Delete";
+            remove.disabled = busy;
+            remove.addEventListener("click", () => deletePdf(selectedPath(3), file.name));
+            actions.append(remove);
+          }
+          if (actions.childElementCount > 0) row.append(actions);
+          item.append(row);
           fileList.append(item);
         });
         uploadCard.classList.remove("hidden");
         updateUploadButton();
       }
 
-      function showSession(newRole) {
+      async function refreshProgram(programPath) {
+        const [items, permissions] = await Promise.all([
+          listFolder(programPath),
+          cmsRequest("file-permissions", { programPath })
+        ]);
+        displayPdfs(items, permissions);
+      }
+
+      async function renamePdf(programPath, oldName) {
+        const input = window.prompt("Enter the new PDF filename, including .pdf:", oldName);
+        if (input === null) return;
+        const newName = input.trim();
+        if (!newName) {
+          setStatus(structureStatus, "Enter a filename.", "error");
+          return;
+        }
+        busy = true;
+        updateUploadButton();
+        updateAdminFolderTools();
+        fileList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+        setStatus(structureStatus, `Renaming "${oldName}"…`);
+        try {
+          await cmsRequest("rename-pdf", { programPath, oldName, newName });
+          setStatus(structureStatus, `Renamed "${oldName}" to "${newName}".`, "success");
+          try {
+            await refreshProgram(programPath);
+          } catch (error) {
+            setStatus(structureStatus, `Renamed, but could not refresh the folder: ${error.message}`, "error");
+          }
+        } catch (error) {
+          setStatus(structureStatus, error.message, "error");
+        } finally {
+          busy = false;
+          updateUploadButton();
+          updateAdminFolderTools();
+          fileList.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+        }
+      }
+
+      async function deletePdf(programPath, fileName) {
+        if (!window.confirm(`Delete "${fileName}" from the current site? Earlier versions may remain in GitHub history.`)) return;
+        busy = true;
+        updateUploadButton();
+        updateAdminFolderTools();
+        fileList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+        setStatus(structureStatus, `Deleting "${fileName}"…`);
+        try {
+          await cmsRequest("delete-pdf", { programPath, fileName });
+          setStatus(structureStatus, `Deleted "${fileName}" from the current site.`, "success");
+          try {
+            await refreshProgram(programPath);
+          } catch (error) {
+            setStatus(structureStatus, `Deleted, but could not refresh the folder: ${error.message}`, "error");
+          }
+        } catch (error) {
+          setStatus(structureStatus, error.message, "error");
+        } finally {
+          busy = false;
+          updateUploadButton();
+          updateAdminFolderTools();
+          fileList.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+        }
+      }
+
+      function displayContributors(contributors) {
+        contributorList.replaceChildren();
+        if (contributors.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "hint";
+          empty.textContent = "No named contributor sessions yet.";
+          contributorList.append(empty);
+          return;
+        }
+        contributors.forEach((contributor) => {
+          const item = document.createElement("li");
+          const details = document.createElement("span");
+          const joined = contributor.createdAt
+            ? new Date(contributor.createdAt).toLocaleString()
+            : "date unavailable";
+          details.textContent = `${contributor.name} — ${contributor.status}; signed in ${joined}`;
+          item.append(details);
+          if (contributor.status === "active") {
+            const revoke = document.createElement("button");
+            revoke.className = "secondary";
+            revoke.type = "button";
+            revoke.textContent = "Revoke access";
+            revoke.addEventListener("click", () => revokeContributor(contributor));
+            item.append(revoke);
+          }
+          const remove = document.createElement("button");
+          remove.className = "secondary";
+          remove.type = "button";
+          remove.textContent = "Remove";
+          remove.addEventListener("click", () => removeContributor(contributor));
+          item.append(remove);
+          contributorList.append(item);
+        });
+      }
+
+      async function loadContributors() {
+        contributorList.replaceChildren();
+        const result = await cmsRequest("list-contributors", null, "GET");
+        displayContributors(result.contributors);
+      }
+
+      async function revokeContributor(contributor) {
+        if (!window.confirm(`Revoke upload access for ${contributor.name}?`)) return;
+        setStatus(adminStatus, `Revoking ${contributor.name}…`);
+        try {
+          await cmsRequest("revoke-contributor", { id: contributor.id });
+          await loadContributors();
+          setStatus(adminStatus, `Revoked ${contributor.name}'s access.`, "success");
+        } catch (error) {
+          setStatus(adminStatus, error.message, "error");
+        }
+      }
+
+      async function removeContributor(contributor) {
+        if (!window.confirm(`Remove ${contributor.name} from the contributor list? Their access will be revoked.`)) return;
+        setStatus(adminStatus, `Removing ${contributor.name}…`);
+        try {
+          await cmsRequest("delete-contributor", { id: contributor.id });
+          await loadContributors();
+          setStatus(adminStatus, `Removed ${contributor.name} and revoked their access.`, "success");
+        } catch (error) {
+          setStatus(adminStatus, error.message, "error");
+        }
+      }
+
+      async function clearContributors() {
+        if (!window.confirm("Clear all contributor access? This signs out everyone, including older unnamed sessions, and cancels all unused invite codes. You will need to issue new invites.")) return;
+        setStatus(adminStatus, "Clearing contributor access…");
+        try {
+          const result = await cmsRequest("clear-contributors", {});
+          await loadContributors();
+          setStatus(adminStatus, `Cleared contributor access and ${result.clearedCount} invite/session record(s).`, "success");
+        } catch (error) {
+          setStatus(adminStatus, error.message, "error");
+        }
+      }
+
+      function showSession(newRole, newContributorName) {
         role = newRole;
+        contributorName = newContributorName || null;
         accessForms.classList.add("hidden");
         sessionState.classList.remove("hidden");
         sessionLabel.textContent = role === "admin"
-          ? "Signed in as administrator. You can issue invite codes and manage folders."
-          : "Invite accepted. Uploads are published to GitHub immediately.";
+          ? "Signed in as administrator. You can issue invites, revoke contributors, manage folders, and manage PDFs."
+          : contributorName
+            ? `Signed in as ${contributorName}. Uploads are published immediately; you can rename your own PDFs.`
+            : "Contributor session active. Uploads are published immediately; ask the administrator for a fresh invite to use named session features.";
         adminPanel.classList.toggle("hidden", role !== "admin");
+        adminPdfNote.classList.toggle("hidden", role !== "admin");
         workspace.classList.remove("hidden");
         updateAdminFolderTools();
         resetFrom(0);
         loadFolders(0);
+        if (role === "admin") {
+          loadContributors().catch((error) => setStatus(adminStatus, error.message, "error"));
+        }
       }
 
       async function signInWithInvite(event) {
@@ -365,11 +555,13 @@
         setStatus(accessStatus, "Checking invite code…");
         try {
           const result = await cmsRequest("redeem-invite", {
-            code: document.getElementById("invite-code").value.trim()
+            code: document.getElementById("invite-code").value.trim(),
+            name: document.getElementById("contributor-name").value
           });
           document.getElementById("invite-code").value = "";
+          document.getElementById("contributor-name").value = "";
           setStatus(accessStatus, "Invite accepted.", "success");
-          showSession(result.role);
+          showSession(result.role, result.name);
         } catch (error) {
           setStatus(accessStatus, error.message, "error");
         }
@@ -384,7 +576,7 @@
           });
           document.getElementById("admin-password").value = "";
           setStatus(accessStatus, "Administrator signed in.", "success");
-          showSession(result.role);
+          showSession(result.role, result.name);
         } catch (error) {
           setStatus(accessStatus, error.message, "error");
         }
@@ -396,7 +588,7 @@
           const result = await cmsRequest("create-invite", {});
           document.getElementById("invite-output").value = result.code;
           document.getElementById("invite-result").classList.remove("hidden");
-          setStatus(adminStatus, `Invite created. It expires at ${new Date(result.expiresAt).toLocaleString()}. Share it privately.`, "success");
+          setStatus(adminStatus, `Invite created. It expires at ${new Date(result.expiresAt).toLocaleString()}. The contributor will enter their name when redeeming it; share the code privately.`, "success");
         } catch (error) {
           setStatus(adminStatus, error.message, "error");
         }
@@ -499,7 +691,7 @@
         }
         fileInput.value = "";
         try {
-          displayPdfs(await listFolder(programPath));
+          await refreshProgram(programPath);
         } catch (error) {
           outcomes.push(`Could not refresh the folder listing: ${error.message}`);
         }
@@ -517,9 +709,11 @@
           return;
         }
         role = null;
+        contributorName = null;
         workspace.classList.add("hidden");
         uploadCard.classList.add("hidden");
         adminPanel.classList.add("hidden");
+        adminPdfNote.classList.add("hidden");
         sessionState.classList.add("hidden");
         accessForms.classList.remove("hidden");
         document.getElementById("invite-result").classList.add("hidden");
@@ -536,7 +730,7 @@
           } else {
             setStatus(structureStatus, `Loading PDFs from ${select.value}…`);
             try {
-              displayPdfs(await listFolder(select.value));
+              await refreshProgram(select.value);
               setStatus(structureStatus, "");
             } catch (error) {
               setStatus(structureStatus, error.message, "error");
@@ -548,6 +742,7 @@
       document.getElementById("invite-form").addEventListener("submit", signInWithInvite);
       document.getElementById("admin-login-form").addEventListener("submit", signInAdmin);
       document.getElementById("issue-invite").addEventListener("click", issueInvite);
+      document.getElementById("clear-contributors").addEventListener("click", clearContributors);
       document.getElementById("logout").addEventListener("click", signOut);
       document.getElementById("create-folder").addEventListener("click", createFolder);
       document.getElementById("upload").addEventListener("click", uploadFiles);
@@ -563,7 +758,7 @@
 
       cmsRequest("session", null, "GET")
         .then((result) => {
-          if (result.role) showSession(result.role);
+          if (result.role) showSession(result.role, result.name);
         })
         .catch((error) => {
           setStatus(accessStatus, error.message, "error");
