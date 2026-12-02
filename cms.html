@@ -294,7 +294,7 @@
       }
 
       function selectedPath(index) {
-        return selectors.slice(0, index + 1).map((select) => select.value).filter(Boolean).join("/");
+        return selectors[index].value || "";
       }
 
       async function loadFolders(index) {
