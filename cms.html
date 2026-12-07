@@ -98,7 +98,7 @@
   </header>
   <main>
     <h1>Upload past questions</h1>
-    <p class="intro">Approved contributors can upload PDFs from their phones. Uploads go to GitHub in the existing University → Level → Semester → Program structure.</p>
+    <p class="intro">Approved contributors can upload PDFs or phone photos, either as one compressed PDF or as separate numbered images. Exam files stay in the existing Program folder; Quiz files are stored separately in its Quiz subfolder.</p>
 
     <section class="card" aria-labelledby="access-title">
       <h2 id="access-title">1. Contributor access</h2>
@@ -152,6 +152,11 @@
     <section id="workspace" class="card hidden" aria-labelledby="structure-title">
       <h2 id="structure-title">2. Choose a destination</h2>
       <p class="hint">Contributors can upload into existing folders. Administrators can add a folder beneath the current selection.</p>
+      <label for="question-type">Question type</label>
+      <select id="question-type">
+        <option value="exam">Exam</option>
+        <option value="quiz">Quiz</option>
+      </select>
       <div class="grid">
         <div>
           <label for="university">University</label>
@@ -181,16 +186,31 @@
     </section>
 
     <section id="upload-card" class="card hidden" aria-labelledby="upload-title">
-      <h2 id="upload-title">3. Upload PDFs</h2>
+      <h2 id="upload-title">3. Upload PDFs or photos</h2>
       <label for="pdf-files">Select PDF files (up to 10 MB each)</label>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple>
-      <p class="hint">Uploads are published immediately to the selected Program folder. Existing filenames are not overwritten.</p>
-      <p class="hint">Contributors can rename only PDFs with a tracked upload session; older files can be renamed by an administrator.</p>
-      <p id="admin-pdf-note" class="hint hidden">As administrator, you can rename or delete any PDF. Deleting removes it from the current site; GitHub history may retain earlier versions.</p>
-      <button id="upload" type="button" disabled>Upload selected PDFs to GitHub</button>
+      <h3>Or upload phone photos</h3>
+      <p class="hint">Take clear, well-lit pictures of each page. Photos are resized and compressed on this device before upload.</p>
+      <label for="photo-files">Take or select page photos</label>
+      <input id="photo-files" type="file" accept="image/*" capture="environment" multiple>
+      <label for="photo-format">Upload photos as</label>
+      <select id="photo-format">
+        <option value="pdf">One compressed PDF</option>
+        <option value="images">Separate numbered images (no PDF)</option>
+      </select>
+      <label for="photo-document-name">Title for this photo group</label>
+      <input id="photo-document-name" maxlength="140" placeholder="For example: Level 100 Mathematics Quiz">
+      <button id="prepare-photos" class="secondary" type="button">Prepare compressed PDF</button>
+      <p id="photo-format-hint" class="hint">Photos will become pages in one PDF, named with the title above.</p>
+      <p id="photo-status" class="status" role="status" aria-live="polite"></p>
+      <p id="prepared-files" class="hint"></p>
+      <p class="hint">Uploads are published immediately to the selected Exam or Quiz destination. Existing filenames are not overwritten.</p>
+      <p class="hint">Contributors can rename only files with a tracked upload session; older files can be renamed by an administrator.</p>
+      <p id="admin-pdf-note" class="hint hidden">As administrator, you can rename or delete any file. Deleting removes it from the current site; GitHub history may retain earlier versions.</p>
+      <button id="upload" type="button" disabled>Upload selected files to GitHub</button>
       <p id="upload-status" class="status" role="status" aria-live="polite"></p>
-      <h2>PDFs already in this Program</h2>
-      <ul id="file-list" class="file-list"><li class="hint">Select a Program to list its PDFs.</li></ul>
+      <h2>Files already in this Program</h2>
+      <ul id="file-list" class="file-list"><li class="hint">Select a Program to list its files.</li></ul>
     </section>
   </main>
   <script>
@@ -209,6 +229,8 @@
       const contributorList = document.getElementById("contributor-list");
       const structureStatus = document.getElementById("structure-status");
       const uploadStatus = document.getElementById("upload-status");
+      const photoStatus = document.getElementById("photo-status");
+      const preparedFilesLabel = document.getElementById("prepared-files");
       const adminPdfNote = document.getElementById("admin-pdf-note");
       const adminPanel = document.getElementById("admin-panel");
       const folderAdminTools = document.getElementById("folder-admin-tools");
@@ -218,11 +240,19 @@
         .map((id) => document.getElementById(id));
       const fileList = document.getElementById("file-list");
       const fileInput = document.getElementById("pdf-files");
+      const photoInput = document.getElementById("photo-files");
+      const photoNameInput = document.getElementById("photo-document-name");
+      const photoFormat = document.getElementById("photo-format");
+      const photoFormatHint = document.getElementById("photo-format-hint");
+      const questionType = document.getElementById("question-type");
       const uploadButton = document.getElementById("upload");
+      const preparePhotosButton = document.getElementById("prepare-photos");
       const createFolderButton = document.getElementById("create-folder");
       let role = null;
       let contributorName = null;
-      let existingPdfs = [];
+      let existingFiles = [];
+      let preparedPhotoFiles = [];
+      let photoBusy = false;
       let busy = false;
 
       function setStatus(element, message, kind) {
@@ -292,7 +322,9 @@
 
       function folderOptions(select, items, label) {
         select.replaceChildren(new Option(`Select ${label}`, ""));
-        items.filter((item) => item.type === "dir" && !(select === selectors[0] && item.name.toLowerCase() === "api")).forEach((item) => {
+        items.filter((item) =>
+          item.type === "dir" && !(select === selectors[0] && item.name.toLowerCase() === "api")
+        ).forEach((item) => {
           select.add(new Option(item.name, item.path));
         });
         select.disabled = false;
@@ -306,7 +338,16 @@
       }
 
       function updateUploadButton() {
-        uploadButton.disabled = busy || !role || !selectors[3].value || fileInput.files.length === 0;
+        const hasFiles = fileInput.files.length > 0 || preparedPhotoFiles.length > 0;
+        uploadButton.disabled = busy || !role || !selectors[3].value || !hasFiles;
+        preparePhotosButton.disabled = photoBusy || busy || photoInput.files.length === 0 || !photoNameInput.value.trim();
+        preparePhotosButton.textContent = photoFormat.value === "pdf"
+          ? "Prepare compressed PDF"
+          : "Prepare numbered images";
+        photoFormatHint.textContent = photoFormat.value === "pdf"
+          ? "Photos become pages in one PDF, named with the title above."
+          : "Photos stay as separate compressed JPEG files named with the title and page number, in selection order.";
+        questionType.disabled = busy;
       }
 
       function resetFrom(index) {
@@ -315,11 +356,11 @@
           selectors[i].replaceChildren(new Option(`Select ${labels[i]}`, ""));
           selectors[i].disabled = true;
         }
-        existingPdfs = [];
+        existingFiles = [];
         fileList.replaceChildren();
         const item = document.createElement("li");
         item.className = "hint";
-        item.textContent = "Select a Program to list its PDFs.";
+        item.textContent = "Select a Program to list its files.";
         fileList.append(item);
         uploadCard.classList.add("hidden");
         uploadStatus.textContent = "";
@@ -339,18 +380,22 @@
         }
       }
 
-      function displayPdfs(items, permissions) {
-        existingPdfs = items.filter((item) =>
-          item.type === "file" && item.name.toLowerCase().endsWith(".pdf")
+      function isSupportedQuestionFile(fileName) {
+        return /\.(?:pdf|jpe?g|png|webp)$/i.test(fileName);
+      }
+
+      function displayFiles(items, permissions) {
+        existingFiles = items.filter((item) =>
+          item.type === "file" && isSupportedQuestionFile(item.name)
         );
         fileList.replaceChildren();
-        if (existingPdfs.length === 0) {
+        if (existingFiles.length === 0) {
           const empty = document.createElement("li");
           empty.className = "hint";
-          empty.textContent = "No PDFs are in this Program yet.";
+          empty.textContent = "No PDFs or images are in this destination yet.";
           fileList.append(empty);
         }
-        existingPdfs.forEach((file) => {
+        existingFiles.forEach((file) => {
           const item = document.createElement("li");
           const link = document.createElement("a");
           const row = document.createElement("div");
@@ -368,7 +413,7 @@
             rename.type = "button";
             rename.textContent = "Rename";
             rename.disabled = busy;
-            rename.addEventListener("click", () => renamePdf(selectedPath(3), file.name));
+            rename.addEventListener("click", () => renameFile(selectedPath(3), file.name));
             actions.append(rename);
           }
           if (permissions.isAdmin) {
@@ -377,7 +422,7 @@
             remove.type = "button";
             remove.textContent = "Delete";
             remove.disabled = busy;
-            remove.addEventListener("click", () => deletePdf(selectedPath(3), file.name));
+            remove.addEventListener("click", () => deleteFile(selectedPath(3), file.name));
             actions.append(remove);
           }
           if (actions.childElementCount > 0) row.append(actions);
@@ -389,19 +434,30 @@
       }
 
       async function refreshProgram(programPath) {
+        const category = questionType.value;
+        const folderPath = category === "quiz" ? `${programPath}/Quiz` : programPath;
         const [items, permissions] = await Promise.all([
-          listFolder(programPath),
-          cmsRequest("file-permissions", { programPath })
+          category === "quiz"
+            ? listFolder(folderPath).catch((error) => {
+              if (error.message.includes("HTTP 404")) return [];
+              throw error;
+            })
+            : listFolder(folderPath),
+          cmsRequest("file-permissions", { programPath, category })
         ]);
-        displayPdfs(items, permissions);
+        displayFiles(items, permissions);
       }
 
-      async function renamePdf(programPath, oldName) {
-        const input = window.prompt("Enter the new PDF filename, including .pdf:", oldName);
+      async function renameFile(programPath, oldName) {
+        const input = window.prompt("Enter the new filename, keeping its current extension:", oldName);
         if (input === null) return;
         const newName = input.trim();
         if (!newName) {
           setStatus(structureStatus, "Enter a filename.", "error");
+          return;
+        }
+        if (newName.split(".").pop().toLowerCase() !== oldName.split(".").pop().toLowerCase()) {
+          setStatus(structureStatus, "Keep the file's current extension when renaming.", "error");
           return;
         }
         busy = true;
@@ -410,7 +466,7 @@
         fileList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
         setStatus(structureStatus, `Renaming "${oldName}"…`);
         try {
-          await cmsRequest("rename-pdf", { programPath, oldName, newName });
+          await cmsRequest("rename-file", { programPath, category: questionType.value, oldName, newName });
           setStatus(structureStatus, `Renamed "${oldName}" to "${newName}".`, "success");
           try {
             await refreshProgram(programPath);
@@ -427,7 +483,7 @@
         }
       }
 
-      async function deletePdf(programPath, fileName) {
+      async function deleteFile(programPath, fileName) {
         if (!window.confirm(`Delete "${fileName}" from the current site? Earlier versions may remain in GitHub history.`)) return;
         busy = true;
         updateUploadButton();
@@ -435,7 +491,7 @@
         fileList.querySelectorAll("button").forEach((button) => { button.disabled = true; });
         setStatus(structureStatus, `Deleting "${fileName}"…`);
         try {
-          await cmsRequest("delete-pdf", { programPath, fileName });
+          await cmsRequest("delete-file", { programPath, category: questionType.value, fileName });
           setStatus(structureStatus, `Deleted "${fileName}" from the current site.`, "success");
           try {
             await refreshProgram(programPath);
@@ -642,26 +698,213 @@
         });
       }
 
+      function textBytes(value) {
+        return new TextEncoder().encode(value);
+      }
+
+      function pdfFromJpegs(pages) {
+        const encoder = new TextEncoder();
+        const objectCount = 2 + pages.length * 3;
+        const parts = [encoder.encode("%PDF-1.4\n")];
+        const offsets = [0];
+        let byteLength = parts[0].length;
+        const append = (bytes) => {
+          parts.push(bytes);
+          byteLength += bytes.length;
+        };
+        const addObject = (number, contentParts) => {
+          offsets[number] = byteLength;
+          append(encoder.encode(`${number} 0 obj\n`));
+          contentParts.forEach(append);
+          append(encoder.encode("\nendobj\n"));
+        };
+
+        addObject(1, [textBytes("<< /Type /Catalog /Pages 2 0 R >>")]);
+        const pageIds = pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ");
+        addObject(2, [textBytes(`<< /Type /Pages /Kids [${pageIds}] /Count ${pages.length} >>`)]);
+
+        pages.forEach((page, index) => {
+          const pageId = 3 + index * 3;
+          const imageId = pageId + 1;
+          const contentId = pageId + 2;
+          const pageWidth = 612;
+          const pageHeight = 792;
+          const scale = Math.min(pageWidth / page.width, pageHeight / page.height);
+          const width = page.width * scale;
+          const height = page.height * scale;
+          const x = (pageWidth - width) / 2;
+          const y = (pageHeight - height) / 2;
+          const stream = textBytes(`q ${width.toFixed(2)} 0 0 ${height.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`);
+
+          addObject(pageId, [textBytes(
+            `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] ` +
+            `/Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`
+          )]);
+          addObject(imageId, [
+            textBytes(
+              `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} ` +
+              `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.length} >>\nstream\n`
+            ),
+            page.jpeg,
+            textBytes("\nendstream")
+          ]);
+          addObject(contentId, [
+            textBytes(`<< /Length ${stream.length} >>\nstream\n`),
+            stream,
+            textBytes("\nendstream")
+          ]);
+        });
+
+        const xrefOffset = byteLength;
+        let xref = `xref\n0 ${objectCount + 1}\n0000000000 65535 f \n`;
+        for (let index = 1; index <= objectCount; index += 1) {
+          xref += `${String(offsets[index]).padStart(10, "0")} 00000 n \n`;
+        }
+        xref += `trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+        append(encoder.encode(xref));
+        return new Blob(parts, { type: "application/pdf" });
+      }
+
+      async function compressPhoto(file, maxDimension, quality) {
+        const imageUrl = URL.createObjectURL(file);
+        try {
+          const image = await new Promise((resolve, reject) => {
+            const element = new Image();
+            element.onload = () => resolve(element);
+            element.onerror = () => reject(new Error(`Could not open "${file.name}" as an image.`));
+            element.src = imageUrl;
+          });
+          const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          const context = canvas.getContext("2d", { alpha: false });
+          if (!context) throw new Error("This browser could not prepare the photo.");
+          context.fillStyle = "#fff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const jpegBlob = await new Promise((resolve, reject) => {
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error(`Could not compress "${file.name}".`));
+            }, "image/jpeg", quality);
+          });
+          return {
+            width: canvas.width,
+            height: canvas.height,
+            jpeg: new Uint8Array(await jpegBlob.arrayBuffer())
+          };
+        } finally {
+          URL.revokeObjectURL(imageUrl);
+        }
+      }
+
+      async function preparePhotoUploads() {
+        const photos = Array.from(photoInput.files);
+        const baseName = photoNameInput.value.trim()
+          .replace(/\.(?:pdf|jpe?g|png|webp)$/i, "")
+          .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+          .replace(/[. ]+$/g, "")
+          .slice(0, 140);
+        if (photos.length === 0 || !baseName) {
+          setStatus(photoStatus, "Select at least one photo and enter a valid title.", "error");
+          return;
+        }
+        photoBusy = true;
+        updateUploadButton();
+        try {
+          const targetSize = 2 * 1024 * 1024;
+          let createdFiles = [];
+          if (photoFormat.value === "pdf") {
+            let pdf;
+            for (const [maxDimension, quality] of [[1500, 0.68], [1150, 0.52], [900, 0.42]]) {
+              const pages = [];
+              for (let index = 0; index < photos.length; index += 1) {
+                setStatus(photoStatus, `Compressing photo ${index + 1} of ${photos.length}…`);
+                pages.push(await compressPhoto(photos[index], maxDimension, quality));
+              }
+              pdf = pdfFromJpegs(pages);
+              if (pdf.size <= targetSize) break;
+              if (maxDimension !== 900) {
+                setStatus(photoStatus, "The PDF is over 2 MB; reducing photo size further…");
+              }
+            }
+            if (pdf.size > maxFileSize) {
+              throw new Error("This photo PDF is larger than 10 MB. Try fewer pages or smaller photos.");
+            }
+            const fileName = `${baseName}.pdf`;
+            if (preparedPhotoFiles.some((file) => file.name.toLowerCase() === fileName.toLowerCase()) ||
+                existingFiles.some((file) => file.name.toLowerCase() === fileName.toLowerCase())) {
+              throw new Error("A PDF with this name already exists in the selected destination.");
+            }
+            preparedPhotoFiles.push(new File([pdf], fileName, { type: "application/pdf" }));
+            const sizeMb = (pdf.size / (1024 * 1024)).toFixed(2);
+            const sizeNote = pdf.size > targetSize ? " (larger than the 2 MB target due to page count)" : "";
+            setStatus(photoStatus, `Created ${fileName} (${sizeMb} MB) from ${photos.length} photo(s)${sizeNote}. Photos were compressed on this device.`, "success");
+          } else {
+            for (let index = 0; index < photos.length; index += 1) {
+              setStatus(photoStatus, `Compressing photo ${index + 1} of ${photos.length}…`);
+              let page = await compressPhoto(photos[index], 1500, 0.68);
+              if (page.jpeg.length > targetSize) {
+                page = await compressPhoto(photos[index], 1150, 0.52);
+              }
+              if (page.jpeg.length > targetSize) {
+                page = await compressPhoto(photos[index], 900, 0.42);
+              }
+              const digits = Math.max(2, String(photos.length).length);
+              const pageNumber = String(index + 1).padStart(digits, "0");
+              const fileName = `${baseName} - page ${pageNumber}.jpg`;
+              if (page.jpeg.length > maxFileSize) {
+                throw new Error(`Compressed image "${photos[index].name}" is larger than 10 MB.`);
+              }
+              createdFiles.push(new File([page.jpeg], fileName, { type: "image/jpeg" }));
+            }
+            const duplicate = createdFiles.find((file) =>
+              preparedPhotoFiles.some((prepared) => prepared.name.toLowerCase() === file.name.toLowerCase()) ||
+              existingFiles.some((existing) => existing.name.toLowerCase() === file.name.toLowerCase())
+            );
+            if (duplicate) {
+              throw new Error(`"${duplicate.name}" already exists in the selected destination.`);
+            }
+            preparedPhotoFiles.push(...createdFiles);
+            setStatus(photoStatus, `Prepared ${createdFiles.length} separate, numbered JPEG image(s). They will not be combined into a PDF.`, "success");
+          }
+          preparedFilesLabel.textContent = `Ready to upload: ${preparedPhotoFiles.map((file) => file.name).join(", ")}`;
+          photoInput.value = "";
+          photoNameInput.value = "";
+          if (preparedPhotoFiles.some((file) => file.size > targetSize)) {
+            preparedFilesLabel.textContent += " Each file may be up to 10 MB.";
+          }
+        } catch (error) {
+          setStatus(photoStatus, error.message, "error");
+        } finally {
+          photoBusy = false;
+          updateUploadButton();
+        }
+      }
+
       async function uploadFiles() {
-        const files = Array.from(fileInput.files);
+        const files = Array.from(fileInput.files).concat(preparedPhotoFiles);
         const programPath = selectedPath(3);
+        const category = questionType.value;
         if (!programPath || files.length === 0) {
-          setStatus(uploadStatus, "Select a Program and at least one PDF.", "error");
+          setStatus(uploadStatus, "Select a Program and at least one supported file.", "error");
           return;
         }
         busy = true;
         updateUploadButton();
         const outcomes = [];
+        const uploadedNames = new Set();
         for (const file of files) {
-          if (!file.name.toLowerCase().endsWith(".pdf")) {
-            outcomes.push(`${file.name}: skipped (only PDF files are allowed).`);
+          if (!isSupportedQuestionFile(file.name)) {
+            outcomes.push(`${file.name}: skipped (only PDF, JPEG, PNG, and WebP files are allowed).`);
             continue;
           }
           if (file.size > maxFileSize) {
             outcomes.push(`${file.name}: skipped (larger than 10 MB).`);
             continue;
           }
-          if (existingPdfs.some((item) => item.name.toLowerCase() === file.name.toLowerCase())) {
+          if (existingFiles.some((item) => item.name.toLowerCase() === file.name.toLowerCase())) {
             outcomes.push(`${file.name}: skipped (a file with this name already exists).`);
             continue;
           }
@@ -669,6 +912,7 @@
           try {
             const upload = await cmsRequest("upload-start", {
               programPath,
+              category,
               fileName: file.name,
               fileSize: file.size
             });
@@ -685,11 +929,16 @@
             setStatus(uploadStatus, `Publishing ${file.name}…`);
             await cmsRequest("upload-finish", { ticket: upload.ticket, chunks });
             outcomes.push(`${file.name}: uploaded and published.`);
+            uploadedNames.add(file.name.toLowerCase());
           } catch (error) {
             outcomes.push(`${file.name}: failed — ${error.message}`);
           }
         }
         fileInput.value = "";
+        preparedPhotoFiles = preparedPhotoFiles.filter((file) => !uploadedNames.has(file.name.toLowerCase()));
+        preparedFilesLabel.textContent = preparedPhotoFiles.length
+          ? `Still ready to upload: ${preparedPhotoFiles.map((file) => file.name).join(", ")}`
+          : "";
         try {
           await refreshProgram(programPath);
         } catch (error) {
@@ -739,6 +988,18 @@
         });
       });
 
+      questionType.addEventListener("change", async () => {
+        if (selectors[3].value) {
+          setStatus(structureStatus, `Loading ${questionType.value === "quiz" ? "Quiz" : "Exam"} PDFs…`);
+          try {
+            await refreshProgram(selectedPath(3));
+            setStatus(structureStatus, "");
+          } catch (error) {
+            setStatus(structureStatus, error.message, "error");
+          }
+        }
+      });
+
       document.getElementById("invite-form").addEventListener("submit", signInWithInvite);
       document.getElementById("admin-login-form").addEventListener("submit", signInAdmin);
       document.getElementById("issue-invite").addEventListener("click", issueInvite);
@@ -747,6 +1008,10 @@
       document.getElementById("create-folder").addEventListener("click", createFolder);
       document.getElementById("upload").addEventListener("click", uploadFiles);
       document.getElementById("pdf-files").addEventListener("change", updateUploadButton);
+      document.getElementById("photo-files").addEventListener("change", updateUploadButton);
+      document.getElementById("photo-document-name").addEventListener("input", updateUploadButton);
+      document.getElementById("photo-format").addEventListener("change", updateUploadButton);
+      document.getElementById("prepare-photos").addEventListener("click", preparePhotoUploads);
       document.getElementById("copy-invite").addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(document.getElementById("invite-output").value);

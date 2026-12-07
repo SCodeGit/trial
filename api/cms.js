@@ -10,7 +10,7 @@ const FILE_OWNERS_FILE = ".cms-file-owners.json";
 const SESSION_COOKIE = "scode_cms_session";
 const SESSION_MAX_AGE = 14 * 24 * 60 * 60;
 const ADMIN_MAX_AGE = 8 * 60 * 60;
-const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
 const GITHUB_API = "https://api.github.com";
 
@@ -328,12 +328,40 @@ function requireRole(session, role) {
 
 function validateFileName(fileName) {
   if (typeof fileName !== "string" || fileName.length > 180 ||
-      !/^[^/\\\u0000-\u001f]+\.pdf$/i.test(fileName) ||
+      !/^[^/\\\u0000-\u001f]+\.(?:pdf|jpe?g|png|webp)$/i.test(fileName) ||
       fileName === "." || fileName === "..") {
-    const error = new Error("Choose a PDF file with a valid filename.");
+    const error = new Error("Choose a PDF or supported image file with a valid filename.");
     error.status = 400;
     throw error;
   }
+}
+
+function validFileSignature(fileName, content) {
+  const extension = fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase();
+  if (extension === "pdf") {
+    return content.subarray(0, 5).toString("ascii") === "%PDF-";
+  }
+  if (extension === "jpg" || extension === "jpeg") {
+    return content.length >= 3 &&
+      content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff;
+  }
+  if (extension === "png") {
+    return content.length >= 8 &&
+      content.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  }
+  return extension === "webp" && content.length >= 12 &&
+    content.subarray(0, 4).toString("ascii") === "RIFF" &&
+    content.subarray(8, 12).toString("ascii") === "WEBP";
+}
+
+function contentFolderPath(programPath, category) {
+  validatePath(programPath, 4);
+  if (category !== "exam" && category !== "quiz") {
+    const error = new Error("Choose Exam or Quiz as the upload category.");
+    error.status = 400;
+    throw error;
+  }
+  return category === "quiz" ? `${programPath}/Quiz` : programPath;
 }
 
 function uploadEncryptionKey() {
@@ -369,7 +397,9 @@ function readUploadTicket(ticket, session) {
   }
   if (data.sessionNonce !== session.nonce || data.expiresAt <= Date.now() ||
       typeof data.uploadId !== "string" || !/^[0-9a-f-]{36}$/.test(data.uploadId) ||
-      !Number.isInteger(data.fileSize) || data.fileSize < 5 || data.fileSize > MAX_PDF_BYTES ||
+      !Number.isInteger(data.fileSize) || data.fileSize < 5 || data.fileSize > MAX_UPLOAD_BYTES ||
+      !["exam", "quiz"].includes(data.category) ||
+      data.folderPath !== contentFolderPath(data.programPath, data.category) ||
       !Number.isInteger(data.chunkCount) ||
       data.chunkCount !== Math.ceil(data.fileSize / UPLOAD_CHUNK_BYTES)) {
     throw new Error("The upload session expired. Start the upload again.");
@@ -401,11 +431,21 @@ function expectedChunkSize(upload, index) {
   return upload.fileSize - UPLOAD_CHUNK_BYTES * (upload.chunkCount - 1);
 }
 
-async function validateProgramFolder(path, fileName) {
-  const program = await githubRequest(path, "GET");
+async function validateUploadFolder(programPath, category, fileName) {
+  const program = await githubRequest(programPath, "GET");
   if (!Array.isArray(program)) throw new Error("The selected Program folder no longer exists.");
-  if (program.some((item) => item.type === "file" && item.name.toLowerCase() === fileName.toLowerCase())) {
-    const error = new Error("A file with this name already exists in the selected Program.");
+  const folderPath = contentFolderPath(programPath, category);
+  const quizEntry = category === "quiz"
+    ? program.find((item) => item.name.toLowerCase() === "quiz")
+    : null;
+  if (quizEntry && quizEntry.type !== "dir") {
+    throw new Error("The Quiz destination is not a folder.");
+  }
+  const folder = quizEntry || null;
+  const files = folder ? await githubRequest(folderPath, "GET") : category === "quiz" ? [] : program;
+  if (!Array.isArray(files)) throw new Error("The selected upload destination is not a folder.");
+  if (files.some((item) => item.type === "file" && item.name.toLowerCase() === fileName.toLowerCase())) {
+    const error = new Error("A file with this name already exists in the selected destination.");
     error.status = 409;
     throw error;
   }
@@ -562,42 +602,45 @@ async function handleAction(req, res, action) {
   if (action === "file-permissions") {
     const session = requireRole(await activeSession(req), "contributor");
     const programPath = body.programPath;
-    validatePath(programPath, 4);
+    const folderPath = contentFolderPath(programPath, body.category || "exam");
     if (session.role === "admin") {
       return respond(res, 200, { isAdmin: true, renameableNames: [] });
     }
     const { files } = await readFileOwners();
-    const prefix = `${programPath}/`;
+    const prefix = `${folderPath}/`;
     const renameableNames = files
       .filter((entry) => entry.ownerNonce === session.nonce && entry.path.startsWith(prefix))
       .map((entry) => entry.path.slice(prefix.length));
     return respond(res, 200, { isAdmin: false, renameableNames });
   }
 
-  if (action === "rename-pdf") {
+  if (action === "rename-file" || action === "rename-pdf") {
     const session = requireRole(await activeSession(req), "contributor");
     const programPath = body.programPath;
-    validatePath(programPath, 4);
+    const folderPath = contentFolderPath(programPath, body.category || "exam");
     validateFileName(body.oldName);
     validateFileName(body.newName);
+    if (body.oldName.split(".").pop().toLowerCase() !== body.newName.split(".").pop().toLowerCase()) {
+      return respond(res, 400, { error: "Keep the file's current extension when renaming." });
+    }
     if (body.oldName === body.newName) {
       return respond(res, 400, { error: "Choose a different filename." });
     }
-    const sourcePath = `${programPath}/${body.oldName}`;
-    const targetPath = `${programPath}/${body.newName}`;
-    const program = await githubRequest(programPath, "GET");
+    const sourcePath = `${folderPath}/${body.oldName}`;
+    const targetPath = `${folderPath}/${body.newName}`;
+    const program = await githubRequest(folderPath, "GET");
     if (!Array.isArray(program)) return respond(res, 400, { error: "The selected Program folder no longer exists." });
     if (!program.some((item) => item.type === "file" && item.name === body.oldName)) {
-      return respond(res, 404, { error: "The PDF to rename no longer exists." });
+      return respond(res, 404, { error: "The file to rename no longer exists." });
     }
     if (program.some((item) =>
       item.type === "file" && item.name.toLowerCase() === body.newName.toLowerCase() && item.name !== body.oldName
     )) {
-      return respond(res, 409, { error: "A PDF with that filename already exists in this Program." });
+      return respond(res, 409, { error: "A file with that name already exists in this destination." });
     }
     const file = await githubRequest(sourcePath, "GET");
     if (file.type !== "file" || typeof file.sha !== "string") {
-      return respond(res, 404, { error: "The PDF to rename no longer exists." });
+      return respond(res, 404, { error: "The file to rename no longer exists." });
     }
     const { files } = await readFileOwners();
     const ownerIndex = files.findIndex((entry) => entry.path === sourcePath);
@@ -620,15 +663,15 @@ async function handleAction(req, res, action) {
     return respond(res, 200, { oldName: body.oldName, newName: body.newName, commit: commit.sha });
   }
 
-  if (action === "delete-pdf") {
+  if (action === "delete-file" || action === "delete-pdf") {
     requireRole(readSession(req), "admin");
     const programPath = body.programPath;
-    validatePath(programPath, 4);
+    const folderPath = contentFolderPath(programPath, body.category || "exam");
     validateFileName(body.fileName);
-    const path = `${programPath}/${body.fileName}`;
+    const path = `${folderPath}/${body.fileName}`;
     const file = await githubRequest(path, "GET");
     if (file.type !== "file" || typeof file.sha !== "string") {
-      return respond(res, 404, { error: "The PDF to delete no longer exists." });
+      return respond(res, 404, { error: "The file to delete no longer exists." });
     }
     const { files } = await readFileOwners();
     const remainingFiles = files.filter((entry) => entry.path !== path);
@@ -643,18 +686,20 @@ async function handleAction(req, res, action) {
   if (action === "upload-start") {
     const session = requireRole(await activeSession(req), "contributor");
     const programPath = body.programPath;
-    validatePath(programPath, 4);
+    const folderPath = contentFolderPath(programPath, body.category);
     validateFileName(body.fileName);
-    if (!Number.isInteger(body.fileSize) || body.fileSize < 5 || body.fileSize > MAX_PDF_BYTES) {
-      return respond(res, 413, { error: "PDF files must be 10 MB or smaller." });
+    if (!Number.isInteger(body.fileSize) || body.fileSize < 5 || body.fileSize > MAX_UPLOAD_BYTES) {
+      return respond(res, 413, { error: "Each uploaded file must be 10 MB or smaller." });
     }
-    await validateProgramFolder(programPath, body.fileName);
+    await validateUploadFolder(programPath, body.category, body.fileName);
     const fileSize = body.fileSize;
     const chunkCount = Math.ceil(fileSize / UPLOAD_CHUNK_BYTES);
     const uploadId = crypto.randomUUID();
     const ticket = makeUploadTicket(session, {
       uploadId,
       programPath,
+      category: body.category,
+      folderPath,
       fileName: body.fileName,
       fileSize,
       chunkCount
@@ -711,11 +756,11 @@ async function handleAction(req, res, action) {
       return content;
     }));
     const content = Buffer.concat(contentChunks, upload.fileSize);
-    if (content.length !== upload.fileSize || content.subarray(0, 5).toString("ascii") !== "%PDF-") {
-      return respond(res, 400, { error: "The selected file is not a complete PDF." });
+    if (content.length !== upload.fileSize || !validFileSignature(upload.fileName, content)) {
+      return respond(res, 400, { error: "The file content does not match its PDF or image filename." });
     }
-    await validateProgramFolder(upload.programPath, upload.fileName);
-    const path = `${upload.programPath}/${upload.fileName}`;
+    await validateUploadFolder(upload.programPath, upload.category, upload.fileName);
+    const path = `${upload.folderPath}/${upload.fileName}`;
     const { files } = await readFileOwners();
     if (files.some((entry) => entry.path === path)) {
       return respond(res, 409, { error: "Ownership data already exists for a file with this name." });

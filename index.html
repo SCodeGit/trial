@@ -187,6 +187,22 @@ body[data-theme="dark"] .pdf-list a:hover {
   background: #1e3a8a !important;
 }
 
+body[data-theme="dark"] .pdf-list .question-image-link {
+  color: #ffffff !important;
+}
+
+.pdf-list .question-image-link {
+  text-align: center;
+}
+
+.pdf-list .question-image-preview {
+  display: block;
+  width: min(100%, 720px);
+  max-height: 900px;
+  margin: 0 auto 8px;
+  object-fit: contain;
+}
+
 /* Inputs & selects */
 body[data-theme="dark"] select,
 body[data-theme="dark"] input,
@@ -433,7 +449,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <div class="instructions-container">
   <button class="instructions-toggle" onclick="toggleInstructions()"> View Instructions For Trainees</button>
   <div class="instructions-content" id="instructionsBox">
-    <p><strong>Welcome Trainees!</strong> Please select your University, Level, Semester, and Program to view PDFs.</p>
+    <p><strong>Welcome Trainees!</strong> Select your University, Exam or Quiz, Level, Semester, and Program to view past questions.</p>
   </div>
 </div>
 
@@ -441,10 +457,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="frame-inner">
     <div class="controls">
       <select id="university"><option value="">Select University</option></select>
+      <select id="questionType" aria-label="Question type">
+        <option value="exam">Exam Questions</option>
+        <option value="quiz">Quiz Questions</option>
+      </select>
       <select id="level" disabled><option value="">Select Level</option></select>
       <select id="semester" disabled><option value="">Select Semester</option></select>
       <select id="program" disabled><option value="">Select Program</option></select>
-      <button id="searchBtn">Search PDFs</button>
+      <button id="searchBtn">Search Questions</button>
     </div>
     <div id="pdf-list" class="pdf-list"></div>
     </div>
@@ -631,12 +651,12 @@ function closeModal(id) {
     </select>
     <button id="scOpenAI">Go</button>
 
-    <label>Site PDFs:</label>
+    <label>Site files:</label>
     <select id="scPDF">
-      <option value="">--Site PDFs--</option>
+      <option value="">--Site files--</option>
     </select>
-    <input type="file" id="scPDFInput" accept=".pdf">
-    <button id="scOpenPDF">View PDF</button>
+    <input type="file" id="scPDFInput" accept=".pdf,.jpg,.jpeg,.png,.webp">
+    <button id="scOpenPDF">View selected file</button>
   </div>
 </div>
 
@@ -700,22 +720,50 @@ window.addEventListener("resize", fixMobileSC);
 
 /* ---------------- GitHub PDFs */
 const config={mode:"single",singleRepo:{owner:"SCodeGit",repo:"trial",branch:"main"}};
-const uni=document.getElementById("university"),lvl=document.getElementById("level"),sem=document.getElementById("semester"),prog=document.getElementById("program"),pdfList=document.getElementById("pdf-list"),recentPanel=document.getElementById("recentPanel"),recentList=document.getElementById("recentList"),scPDF=document.getElementById("scPDF");
-let loadedPDFs=[],cachedFolders={},recentOpened=[];
+const uni=document.getElementById("university"),questionType=document.getElementById("questionType"),lvl=document.getElementById("level"),sem=document.getElementById("semester"),prog=document.getElementById("program"),pdfList=document.getElementById("pdf-list"),recentPanel=document.getElementById("recentPanel"),recentList=document.getElementById("recentList"),scPDF=document.getElementById("scPDF");
+let loadedFiles=[],cachedFolders={},recentOpened=[];
 function updateRecentUI(){if(!recentOpened.length){recentPanel.style.display="none";return;}recentPanel.style.display="block";recentList.innerHTML = recentOpened.map(n=>`<li>${n}</li>`).join("");}
 function showMessage(msg){ pdfList.innerHTML=`<div>${msg}</div>`; }
 function populateDropdown(dropdown,items){dropdown.innerHTML=`<option value="">Select ${dropdown.id.charAt(0).toUpperCase()+dropdown.id.slice(1)}</option>`;items.forEach(i=>{ if(i.type==="dir"&&!(dropdown===uni&&i.name.toLowerCase()==="api")){ const opt=document.createElement("option"); opt.value=i.path; opt.textContent=i.name; dropdown.appendChild(opt); } }); dropdown.disabled=false; }
-function resetDropdowns(...dropdowns){ dropdowns.forEach(d=>{ d.innerHTML=`<option value="">Select ${d.id.charAt(0).toUpperCase()+d.id.slice(1)}</option>`; d.disabled=true;}); pdfList.innerHTML=""; loadedPDFs=[]; scPDF.innerHTML=`<option value="">--No PDFs loaded--</option>`;}
+function resetDropdowns(...dropdowns){ dropdowns.forEach(d=>{ d.innerHTML=`<option value="">Select ${d.id.charAt(0).toUpperCase()+d.id.slice(1)}</option>`; d.disabled=true;}); pdfList.innerHTML=""; loadedFiles=[]; scPDF.innerHTML=`<option value="">--No files loaded--</option>`;}
 async function fetchFolder(url,branch=config.singleRepo.branch){ const fullUrl = url.includes("?")?url:`${url}?ref=${branch}`; if(cachedFolders[fullUrl]) return cachedFolders[fullUrl]; try{ const res = await fetch(fullUrl); if(!res.ok) return []; const data=await res.json(); cachedFolders[fullUrl]=data; return data; } catch(e){console.error(e); return [];} }
-async function loadPDFsForProgram(){ if(!prog.value) return []; const files=await fetchFolder(`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/${prog.value}`); return files.filter(f=>f.name.toLowerCase().endsWith(".pdf")); }
-function displayPDFs(pdfs){
-  if(!pdfs.length){showMessage("No PDF files found."); scPDF.innerHTML=`<option value="">--No PDFs loaded--</option>`; return;}
-  pdfList.innerHTML=""; const adLink="https://idealistic-revenue.com/b/3oV.0zPh3NptvfbYm_VOJrZDDv0j2lNgzmEsxkNVjdgt4lLUT/YY3zM/TtEI2/OLDokH"; loadedPDFs=pdfs;
-  pdfs.forEach(f=>{ const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`; const div=document.createElement("div"); div.innerHTML=`<a href="${rawURL}" download data-path="${f.path}">${f.name}</a>`; pdfList.appendChild(div); });
-  document.querySelectorAll("#pdf-list a").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ window.open(adLink,"_blank"); const name=link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedPDFs); }); });
-  populateSCSiteSelector(pdfs);
+function isQuestionFile(name){return /\.(?:pdf|jpe?g|png|webp)$/i.test(name);}
+function isQuestionImage(name){return /\.(?:jpe?g|png|webp)$/i.test(name);}
+async function loadQuestionFilesForProgram(){ if(!prog.value) return []; const folder=questionType.value==="quiz"?`${prog.value}/Quiz`:prog.value; const files=await fetchFolder(`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/${folder}`); return files.filter(f=>f.type==="file"&&isQuestionFile(f.name)); }
+function displayQuestionFiles(files){
+  if(!files.length){showMessage("No PDF or image files found."); scPDF.innerHTML=`<option value="">--No files loaded--</option>`; return;}
+  pdfList.innerHTML=""; const adLink="https://idealistic-revenue.com/b/3oV.0zPh3NptvfbYm_VOJrZDDv0j2lNgzmEsxkNVjdgt4lLUT/YY3zM/TtEI2/OLDokH"; loadedFiles=files;
+  files.forEach(f=>{
+    const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`;
+    const div=document.createElement("div");
+    const link=document.createElement("a");
+    link.href=rawURL;
+    link.dataset.path=f.path;
+    link.dataset.fileName=f.name;
+    if(isQuestionImage(f.name)){
+      link.className="question-image-link";
+      link.target="_blank";
+      link.rel="noopener noreferrer";
+      const image=document.createElement("img");
+      image.className="question-image-preview";
+      image.src=rawURL;
+      image.alt=f.name;
+      image.loading="lazy";
+      link.appendChild(image);
+      const caption=document.createElement("span");
+      caption.textContent=f.name;
+      link.appendChild(caption);
+    }else{
+      link.download=f.name;
+      link.textContent=f.name;
+    }
+    div.appendChild(link);
+    pdfList.appendChild(div);
+  });
+  document.querySelectorAll("#pdf-list a").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ if(link.download) window.open(adLink,"_blank"); const name=link.dataset.fileName||link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedFiles); }); });
+  populateSCSiteSelector(files);
 }
-function populateSCSiteSelector(pdfs){ scPDF.innerHTML=`<option value="">--Site PDFs--</option>`; if(!pdfs.length){ scPDF.innerHTML=`<option value="">--No PDFs loaded--</option>`; return;} pdfs.forEach(f=>{ const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`; const opt=document.createElement("option"); opt.value=rawURL; opt.textContent=f.name; scPDF.appendChild(opt); }); }
+function populateSCSiteSelector(files){ scPDF.innerHTML=`<option value="">--Site files--</option>`; if(!files.length){ scPDF.innerHTML=`<option value="">--No files loaded--</option>`; return;} files.forEach(f=>{ const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`; const opt=document.createElement("option"); opt.value=rawURL; opt.textContent=f.name; scPDF.appendChild(opt); }); }
 
 /* Load universities on page load */
 (async()=>{ const baseURL=`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/`; const universities=await fetchFolder(baseURL); populateDropdown(uni,universities); })();
@@ -724,11 +772,12 @@ function populateSCSiteSelector(pdfs){ scPDF.innerHTML=`<option value="">--Site 
 uni.addEventListener("change",async()=>{ resetDropdowns(lvl,sem,prog); if(!uni.value) return; const levels=await fetchFolder(`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/${uni.value}`); populateDropdown(lvl,levels); });
 lvl.addEventListener("change",async()=>{ resetDropdowns(sem,prog); if(!lvl.value) return; const sems=await fetchFolder(`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/${lvl.value}`); populateDropdown(sem,sems); });
 sem.addEventListener("change",async()=>{ resetDropdowns(prog); if(!sem.value) return; const programs=await fetchFolder(`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/${sem.value}`); populateDropdown(prog,programs); });
-document.getElementById("searchBtn").addEventListener("click",async()=>{ if(!prog.value){showMessage("Please select a program first."); return;} const files=await loadPDFsForProgram(); displayPDFs(files); });
+document.getElementById("searchBtn").addEventListener("click",async()=>{ if(!prog.value){showMessage("Please select a program first."); return;} const files=await loadQuestionFilesForProgram(); displayQuestionFiles(files); });
+questionType.addEventListener("change",async()=>{ if(!prog.value) return; const files=await loadQuestionFilesForProgram(); displayQuestionFiles(files); });
 
 /* SC Tools */
 document.getElementById("scOpenAI").addEventListener("click",()=>{ const ai=document.getElementById("scAI").value; if(!ai){ alert("Select AI"); return;} let url=""; switch(ai){ case "chatgpt": url="https://chat.openai.com/"; break; case "copilot": url="https://copilot.microsoft.com/"; break; case "deepseek": url="https://deepseek.ai/"; break; case "questionai": url="https://questionai.com/"; break;} window.open(url,"_blank"); });
-document.getElementById("scOpenPDF").addEventListener("click",()=>{ const sel=scPDF.value; const up=document.getElementById("scPDFInput").files[0]; if(up){ const url=URL.createObjectURL(up); window.open(url,"_blank"); if(!recentOpened.includes(up.name)) recentOpened.unshift(up.name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); return;} if(sel){ window.open(sel,"_blank"); if(!recentOpened.includes(sel)) recentOpened.unshift(sel); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); return;} alert("Select PDF or upload one!"); });
+document.getElementById("scOpenPDF").addEventListener("click",()=>{ const sel=scPDF.value; const up=document.getElementById("scPDFInput").files[0]; if(up){ const url=URL.createObjectURL(up); window.open(url,"_blank"); if(!recentOpened.includes(up.name)) recentOpened.unshift(up.name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); return;} if(sel){ window.open(sel,"_blank"); const name=scPDF.selectedOptions[0].textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); return;} alert("Select a site file or upload one!"); });
 </script>
 </html>
 
