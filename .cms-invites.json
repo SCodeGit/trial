@@ -40,7 +40,11 @@
       "hash": "db1adf44de5858e77522406731be21e00c5c7a15fe74c792219e493981e5ad4f",
       "createdAt": "2026-12-07T10:28:52.018Z",
       "expiresAt": "2026-12-09T10:28:52.018Z",
-      "usedAt": null
+      "usedAt": "2026-12-07T10:29:21.432Z",
+      "sessionId": "ec8f3788-5419-43d2-8189-7cf624c7966a",
+      "encryptedName": "Ra8phbLI0B5FZ2maLhDHJFxt-AnIqklyvDi7k3e2bgrEnGzP-_waWDtl",
+      "sessionExpiresAt": "2026-12-21T10:29:21.432Z",
+      "revokedAt": null
     }
   ]
 }
