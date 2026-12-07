@@ -4,7 +4,7 @@ This folder contains the supplied Colleges of Education past-questions website a
 
 ## Configure Vercel
 
-The Vercel project must deploy this repository from its root so that `/api/cms.js` is available. Add these environment variables to the Vercel project, then redeploy:
+The Vercel project must deploy this repository from its root so that `/api/cms.js` and `/api/ai.js` are available. Add these environment variables to the Vercel project, then redeploy:
 
 - `GITHUB_TOKEN`: a fine-grained GitHub token restricted to `SCodeGit/trial`, with **Contents: Read and write** permission. This token is only used by the server-side Vercel function. Never put it in website code or give it to contributors.
 - `CMS_ADMIN_PASSWORD`: a strong, private password only the site administrator uses to sign in and issue invite codes.
@@ -51,8 +51,40 @@ Contributors can take/select page photos in the CMS and choose either one compre
 
 The public page reads folders and supported files directly from the same GitHub repository, displays images inline, and has an Exam/Quiz selector. GitHub Pages or Vercel may take a short time to display newly committed files.
 
-## Adding AI later
+## AI study helper
 
-For scanned/image-only PDFs, extract text first with OCR and pass the extracted text—not the original multi-megabyte scan—to an AI model. Tesseract.js can run OCR in a browser without a paid API, although long documents can be slow on phones; server-side Tesseract is another no-per-page-cost option. Google AI Studio's Gemini API may offer a free usage tier, subject to current quotas, eligibility, and terms. Local models through Ollama avoid per-request fees but require a capable computer/server. Free hosted quotas can change, so check the provider's current terms before relying on them.
+The public page has a question form for site-hosted PDFs. It uses cached PDF text, selects relevant pages, and sends the question plus those excerpts to a configured AI provider. The original PDF is not sent to the answer provider. Answers can be wrong; students should check the source PDF.
 
-For this site, a sensible next step is a server-side OCR/AI endpoint with strict size/rate limits and no model key in browser code. OCR can run only for scanned PDFs, while text-based PDFs can be parsed directly. Keep OCR text and generated answers separate from the published source PDF, and disclose any third-party processing to contributors.
+The daily GitHub Actions workflow `Index past-question PDFs` processes up to 20 uncached or changed PDFs on `main`. It extracts selectable text first and runs English Tesseract OCR locally on the GitHub runner for pages with little extracted text. No OCR API key is needed. It saves results under `.ai-cache/`, keyed by each PDF's Git blob SHA, so the same unchanged PDF is not OCR-processed again. Run the workflow manually from the repository's **Actions** tab to start the first batch. GitHub Actions must be allowed to write repository contents; the workflow uses its built-in token.
+
+PDFs larger than 25 MB or longer than 200 pages are skipped. Unreadable PDFs are logged but not cached, so a later run can retry them.
+
+**Transparency:** the repository is public, so `.ai-cache/` text is public too. For AI answers, the student's question and selected text excerpts are sent to whichever configured third-party provider responds. Review providers' terms and retention policy before adding keys. Free quotas and availability are not guaranteed. The current best-effort cooldown is in-memory only; it is not a durable quota or strong abuse prevention.
+
+The answer endpoint supports up to ten providers using HTTPS OpenAI-compatible Chat Completions endpoints. Add one set of Vercel environment variables per provider; keys must never be placed in HTML or Git:
+
+```text
+AI_PROVIDER_1_URL=https://provider.example/v1/chat/completions
+AI_PROVIDER_1_API_KEY=replace_with_provider_key
+AI_PROVIDER_1_MODEL=replace_with_model_id
+AI_PROVIDER_1_NAME=Provider 1
+
+AI_PROVIDER_2_URL=https://another-provider.example/v1/chat/completions
+AI_PROVIDER_2_API_KEY=replace_with_provider_key
+AI_PROVIDER_2_MODEL=replace_with_model_id
+AI_PROVIDER_2_NAME=Provider 2
+```
+
+Repeat with slot numbers `3` through `10` as needed. `NAME` is optional; URL, API key, and model are required together. Each URL must be a provider's HTTPS `/chat/completions` endpoint. The router rotates its starting provider between warm requests and tries at most two providers per question by default; a failed provider may still consume quota.
+
+Optional Vercel values (defaults shown):
+
+```text
+AI_MAX_PROVIDER_ATTEMPTS=2
+AI_PROVIDER_TIMEOUT_MS=3000
+AI_MAX_COMPLETION_TOKENS=700
+AI_CONTEXT_CHAR_LIMIT=12000
+AI_COOLDOWN_SECONDS=20
+```
+
+Allowed ranges: attempts 1-2, timeout 1000-3000 ms, completion tokens 100-1500, context 1000-18000 characters, and cooldown 1-3600 seconds. The cooldown is only a best-effort speed bump because Vercel may run requests in separate instances. The helper accepts site-hosted PDFs; local uploads and standalone images are not indexed.

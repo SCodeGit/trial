@@ -217,6 +217,10 @@ body[data-theme="dark"] #scContent {
   background: #0c162b !important;
   color: #ffffff !important;
 }
+body[data-theme="dark"] .sc-ai-answer {
+  background: #13233e;
+  color: #e9eef6;
+}
 body[data-theme="dark"] #scContent button {
   background: #1e3a8a !important;
   color: #ffffff !important;
@@ -347,10 +351,13 @@ footer:hover{opacity:1;color:var(--accent);}
   padding: 12px;
   margin-top: 10px;
   transition: all 0.4s ease;
+  max-height: 72vh;
+  overflow-y: auto;
 }
 
 #scContent select,
 #scContent input,
+#scContent textarea,
 #scContent button {
   width: 100%;
   margin-bottom: 8px;
@@ -358,6 +365,50 @@ footer:hover{opacity:1;color:var(--accent);}
   border-radius: 8px;
   border: 1px solid #ccc;
   transition: all 0.3s ease;
+}
+
+.sc-ai-disclosure {
+  margin: 8px 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(30,58,138,0.08);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.sc-ai-status {
+  min-height: 1.2em;
+  margin: 4px 0 8px;
+  font-size: 0.82rem;
+}
+
+.sc-ai-answer {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #172554;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.sc-ai-spinner {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 6px;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: sc-ai-spin 0.7s linear infinite;
+}
+
+@keyframes sc-ai-spin {
+  to { transform: rotate(360deg); }
 }
 
 #scContent button {
@@ -638,9 +689,17 @@ function closeModal(id) {
     <div class="sc-instructions">
       <p><strong>Instructions:</strong></p>
       <ul>
-        <li>Select AI or PDF to open in a new tab.</li>
+        <li>Search for questions on the main page, then select a site PDF here to ask about it or open it.</li>
       </ul>
     </div>
+    <div class="sc-ai-disclosure">
+      Extracted text from site PDFs is cached publicly in this project's GitHub repository. When you ask, your question and relevant text are sent to an external AI provider. Verify answers against the original PDF.
+    </div>
+    <label for="scAIQuestion">Ask about a site PDF:</label>
+    <textarea id="scAIQuestion" maxlength="2000" rows="3" placeholder="Type your question"></textarea>
+    <button id="scAskQuestion" type="button">Ask AI</button>
+    <div id="scAIStatus" class="sc-ai-status" role="status" aria-live="polite"></div>
+    <pre id="scAIAnswer" class="sc-ai-answer" hidden></pre>
     <label>Select AI:</label>
     <select id="scAI">
       <option value="">--Choose AI--</option>
@@ -763,7 +822,7 @@ function displayQuestionFiles(files){
   document.querySelectorAll("#pdf-list a").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ if(link.download) window.open(adLink,"_blank"); const name=link.dataset.fileName||link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedFiles); }); });
   populateSCSiteSelector(files);
 }
-function populateSCSiteSelector(files){ scPDF.innerHTML=`<option value="">--Site files--</option>`; if(!files.length){ scPDF.innerHTML=`<option value="">--No files loaded--</option>`; return;} files.forEach(f=>{ const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`; const opt=document.createElement("option"); opt.value=rawURL; opt.textContent=f.name; scPDF.appendChild(opt); }); }
+function populateSCSiteSelector(files){ scPDF.innerHTML=`<option value="">--Site files--</option>`; if(!files.length){ scPDF.innerHTML=`<option value="">--No files loaded--</option>`; return;} files.forEach(f=>{ const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`; const opt=document.createElement("option"); opt.value=rawURL; opt.dataset.path=f.path; opt.dataset.sha=f.sha||""; opt.textContent=f.name; scPDF.appendChild(opt); }); }
 
 /* Load universities on page load */
 (async()=>{ const baseURL=`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/`; const universities=await fetchFolder(baseURL); populateDropdown(uni,universities); })();
@@ -777,6 +836,48 @@ questionType.addEventListener("change",async()=>{ if(!prog.value) return; const 
 
 /* SC Tools */
 document.getElementById("scOpenAI").addEventListener("click",()=>{ const ai=document.getElementById("scAI").value; if(!ai){ alert("Select AI"); return;} let url=""; switch(ai){ case "chatgpt": url="https://chat.openai.com/"; break; case "copilot": url="https://copilot.microsoft.com/"; break; case "deepseek": url="https://deepseek.ai/"; break; case "questionai": url="https://questionai.com/"; break;} window.open(url,"_blank"); });
+
+document.getElementById("scAskQuestion").addEventListener("click",async()=>{
+  const button=document.getElementById("scAskQuestion");
+  const question=document.getElementById("scAIQuestion").value.trim();
+  const selected=scPDF.selectedOptions[0];
+  const status=document.getElementById("scAIStatus");
+  const answer=document.getElementById("scAIAnswer");
+  answer.hidden=true;
+  answer.textContent="";
+  if(!selected||!selected.dataset.path||!selected.dataset.sha||! /\.pdf$/i.test(selected.dataset.path)){
+    status.textContent="Load the question list and select a site PDF first.";
+    return;
+  }
+  if(!question){
+    status.textContent="Type a question first.";
+    return;
+  }
+  button.disabled=true;
+  button.setAttribute("aria-busy","true");
+  status.replaceChildren();
+  const spinner=document.createElement("span");
+  spinner.className="sc-ai-spinner";
+  spinner.setAttribute("aria-hidden","true");
+  status.append(spinner,document.createTextNode("Reading cached text and consulting an available AI…"));
+  try{
+    const response=await fetch("/api/ai",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({path:selected.dataset.path,sha:selected.dataset.sha,question})
+    });
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||"The AI request failed.");
+    answer.textContent=`${result.answer}\n\nSource: ${result.fileName} · Provider: ${result.provider}`;
+    answer.hidden=false;
+    status.textContent="Answer ready. Check its page citations against the PDF.";
+  }catch(error){
+    status.textContent=error.message||"The AI request failed. Please try again.";
+  }finally{
+    button.disabled=false;
+    button.removeAttribute("aria-busy");
+  }
+});
 document.getElementById("scOpenPDF").addEventListener("click",()=>{ const sel=scPDF.value; const up=document.getElementById("scPDFInput").files[0]; if(up){ const url=URL.createObjectURL(up); window.open(url,"_blank"); if(!recentOpened.includes(up.name)) recentOpened.unshift(up.name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); return;} if(sel){ window.open(sel,"_blank"); const name=scPDF.selectedOptions[0].textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); return;} alert("Select a site file or upload one!"); });
 </script>
 </html>
