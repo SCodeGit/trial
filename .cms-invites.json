@@ -34,6 +34,13 @@
       "encryptedName": "-BiT-7m7f4XcvPDU_FWHU0xMNZZ7Bjf1QGH_V4Y5iKHv",
       "sessionExpiresAt": "2026-12-16T02:09:58.749Z",
       "revokedAt": null
+    },
+    {
+      "id": "6b4b2ad5-8254-42c9-baa7-6a8855fbe71f",
+      "hash": "db1adf44de5858e77522406731be21e00c5c7a15fe74c792219e493981e5ad4f",
+      "createdAt": "2026-12-07T10:28:52.018Z",
+      "expiresAt": "2026-12-09T10:28:52.018Z",
+      "usedAt": null
     }
   ]
 }
