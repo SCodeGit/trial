@@ -47,7 +47,11 @@
       "hash": "72d27912dedb73615ecb612615d1875b85f7bd0289456366088ce19ece7df931",
       "createdAt": "2026-12-07T12:38:08.476Z",
       "expiresAt": "2026-12-09T12:38:08.476Z",
-      "usedAt": null
+      "usedAt": "2026-12-07T15:06:24.417Z",
+      "sessionId": "11d0d97b-0d14-4891-a8bb-cd8451a99406",
+      "encryptedName": "pjY9r_B5C1joxBikHj5cncqTeAmwgqe1a8cAg21j-H6h7xbHFOv7FA",
+      "sessionExpiresAt": "2026-12-21T15:06:24.417Z",
+      "revokedAt": null
     },
     {
       "id": "1221a780-d6e2-45f4-b524-25500127df1d",
