@@ -123,6 +123,8 @@
       opacity: 0.7;
     }
 
+    .actions [hidden] { display: none; }
+
     .status {
       display: flex;
       min-height: 52px;
@@ -266,6 +268,7 @@
       <p class="tip">Solutions are AI-generated. Check them against your course materials.</p>
       <div class="actions">
         <a id="open-paper" class="secondary" target="_blank" rel="noopener noreferrer">Open PDF</a>
+        <a id="download-paper" class="secondary">Download past question PDF</a>
         <button id="generate" type="button">Generate live solutions</button>
       </div>
     </section>
@@ -285,6 +288,7 @@
       const name = params.get("name") || path.split("/").pop() || "Past question PDF";
       const paperName = document.getElementById("paper-name");
       const openPaper = document.getElementById("open-paper");
+      const downloadPaper = document.getElementById("download-paper");
       const generateButton = document.getElementById("generate");
       const status = document.getElementById("status");
       const questionCount = document.getElementById("question-count");
@@ -296,6 +300,11 @@
 
       paperName.textContent = name;
       openPaper.href = `https://raw.githubusercontent.com/${owner}/${repository}/${branch}/${path.split("/").map(encodeURIComponent).join("/")}`;
+      downloadPaper.hidden = !validPath;
+      if (validPath) {
+        downloadPaper.href = `/${path.split("/").map(encodeURIComponent).join("/")}`;
+        downloadPaper.download = path.split("/").pop();
+      }
       generateButton.addEventListener("click", generateSolutions);
 
       function showStatus(message, loading) {
