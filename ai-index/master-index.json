@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 675,
+  "totalPdfs": 676,
   "ocrCompleted": 21,
   "solvedPdfs": 6,
   "papers": [
@@ -3169,6 +3169,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Principles And Rules Of A Ghanaian Language, Fante, TEJS, TEEG, TEUP, 209",
+      "year": "",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "e24abb8c2aded47c6021469cd3e88bdc25b61a0d",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/principles And Rules Of Ghanaian Language(EWE)  TEEG 207-TEUP 215-TEJS 209.pdf",
+      "name": "principles And Rules Of Ghanaian Language(EWE)  TEEG 207-TEUP 215-TEJS 209.pdf",
+      "title": "principles And Rules Of Ghanaian Language(EWE) TEEG 207 TEUP 215 TEJS 209",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "principles And Rules Of Ghanaian Language(EWE) TEEG 207 TEUP 215 TEJS 209",
       "year": "",
       "hasOcr": false,
       "hasAnswers": false,
