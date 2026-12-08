@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 666,
+  "totalPdfs": 667,
   "ocrCompleted": 21,
   "solvedPdfs": 0,
   "papers": [
@@ -1230,6 +1230,22 @@
       "semester": "Semester 1",
       "course": "UGTE UP Ghanaian identity, culture and Arts",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "6f0cd6f2d3be2f6ac791c1a3ef0cc7452091a5d2",
+      "path": "university of Ghana(UG)/level 200/sem 1/Early Grade/2026 Intro to Early Grade science 1 TEEG 211.pdf",
+      "name": "2026 Intro to Early Grade science 1 TEEG 211.pdf",
+      "title": "Intro to Early Grade science 1 TEEG 211",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Intro to Early Grade science 1 TEEG 211",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",

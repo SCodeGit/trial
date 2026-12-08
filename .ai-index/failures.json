@@ -9,6 +9,15 @@
       "attempts": 1,
       "lastAttemptAt": "2026-12-08T11:44:52.385Z",
       "error": "Groq: HTTP 404"
+    },
+    {
+      "name": "2021 ALL COURSE LV100 SEM1.pdf",
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2021 ALL COURSE LV100 SEM1.pdf",
+      "sha": "e831da5ce91cac64767c1f39743ef24d14c2023d",
+      "stage": "solve",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-08T16:57:27.899Z",
+      "error": "Groq: HTTP 404"
     }
   ]
 }
