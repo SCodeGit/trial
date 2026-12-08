@@ -155,3 +155,56 @@ test("explains when a PDF has not been indexed yet", async () => {
   assert.equal(response.statusCode, 409);
   assert.match(JSON.parse(response.body).error, /has not been indexed yet/);
 });
+
+test("solve mode returns structured questions and answers from every cached page", async () => {
+  globalThis.__scodeAiCooldown.clear();
+  let providerRequest;
+  global.fetch = async (url, options) => {
+    if (String(url).includes(".ai-cache/")) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          version: 1,
+          sha,
+          pages: [
+            { page: 1, text: "Question 1: Define photosynthesis." },
+            { page: 2, text: "Question 2: State its importance to plants." }
+          ]
+        })
+      };
+    }
+    providerRequest = JSON.parse(options.body);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              questions: [
+                { question: "Define photosynthesis.", answer: "The process by which plants use light to make food.", pages: [1] },
+                { question: "State its importance to plants.", answer: "It enables plants to make glucose for growth.", pages: [2] }
+              ]
+            })
+          }
+        }]
+      })
+    };
+  };
+  const solveRequest = request("198.51.100.13");
+  solveRequest.body = { path: "University/Program/Paper.pdf", sha, mode: "solve" };
+  const response = makeResponse();
+
+  await aiHandler(solveRequest, response);
+
+  const result = JSON.parse(response.body);
+  assert.equal(response.statusCode, 200);
+  assert.equal(result.questions.length, 2);
+  assert.deepEqual(result.questions.map((item) => item.pages), [[1], [2]]);
+  assert.equal(result.pagesProcessed, 2);
+  assert.equal(result.totalPages, 2);
+  assert.match(providerRequest.messages[0].content, /extract each visible exam or quiz question/i);
+  assert.match(providerRequest.messages[1].content, /\[Page 1\]/);
+  assert.match(providerRequest.messages[1].content, /\[Page 2\]/);
+});

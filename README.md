@@ -39,3 +39,32 @@ git clone https://github.com/yourusername/scode-coepasco-online.git
 cd scode-coepasco-online
 npm install
 ##Design by Atubra Abraham SCode and PekiCOESRC26
+```
+
+## AI study helper
+
+Each PDF has a **Solve with AI** link that opens a mobile-friendly page and generates question-and-answer cards from the cached text. Students can open the original PDF and verify solutions against their course materials.
+
+The GitHub Actions workflow `Index past-question PDFs` processes up to 20 uncached or changed PDFs per run. It extracts selectable text first and runs English Tesseract OCR locally for pages with little extracted text. Results are saved under `.ai-cache/` by PDF blob SHA. Run the workflow manually from the repository's **Actions** tab to start the first batch.
+
+The answer endpoint supports up to ten providers using HTTPS OpenAI-compatible Chat Completions endpoints. Configure each provider in Vercel; never put API keys in HTML or Git:
+
+```text
+AI_PROVIDER_1_URL=https://provider.example/v1/chat/completions
+AI_PROVIDER_1_API_KEY=replace_with_provider_key
+AI_PROVIDER_1_MODEL=replace_with_model_id
+AI_PROVIDER_1_NAME=Provider 1
+```
+
+Repeat with slot numbers `2` through `10` as needed. `NAME` is optional; URL, API key, and model are required together.
+
+Optional Vercel settings (defaults shown):
+
+```text
+AI_MAX_PROVIDER_ATTEMPTS=2
+AI_PROVIDER_TIMEOUT_MS=3000
+AI_MAX_COMPLETION_TOKENS=700
+AI_SOLVE_MAX_COMPLETION_TOKENS=2200
+AI_CONTEXT_CHAR_LIMIT=12000
+AI_COOLDOWN_SECONDS=20
+```

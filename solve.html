@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1f44">
+  <title>Questions &amp; Answers | SCode Past Questions</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #17243b;
+      background: #f3f6fb;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background: #f3f6fb;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 56px;
+      padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+      border-bottom: 1px solid #dfe6f0;
+      background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(12px);
+    }
+
+    .topbar a {
+      color: #173a78;
+      font-weight: 650;
+      text-decoration: none;
+    }
+
+    main {
+      width: min(100%, 980px);
+      margin: 0 auto;
+      padding: 24px 20px max(32px, env(safe-area-inset-bottom));
+    }
+
+    .intro, .qa-card {
+      border: 1px solid #e0e7f1;
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 8px 26px rgba(20, 42, 78, 0.06);
+    }
+
+    .intro {
+      padding: clamp(18px, 4vw, 32px);
+    }
+
+    .eyebrow {
+      margin: 0 0 6px;
+      color: #365b9d;
+      font-size: 0.78rem;
+      font-weight: 750;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      color: #102b55;
+      font-size: clamp(1.7rem, 6vw, 2.4rem);
+      line-height: 1.15;
+    }
+
+    .paper-name {
+      margin: 10px 0 0;
+      color: #52627a;
+      overflow-wrap: anywhere;
+    }
+
+    .tip {
+      margin: 14px 0 0;
+      color: #5b6678;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .actions a, .actions button {
+      display: inline-flex;
+      min-height: 46px;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      border: 1px solid #1e3a8a;
+      border-radius: 12px;
+      background: #1e3a8a;
+      color: #fff;
+      font: inherit;
+      font-weight: 650;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .actions .secondary {
+      background: #fff;
+      color: #1e3a8a;
+    }
+
+    .actions button:disabled {
+      cursor: wait;
+      opacity: 0.7;
+    }
+
+    .status {
+      display: flex;
+      min-height: 52px;
+      align-items: center;
+      gap: 10px;
+      color: #43536b;
+      line-height: 1.45;
+    }
+
+    .spinner {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 auto;
+      border: 3px solid #c9d6ec;
+      border-right-color: #1e3a8a;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .qa-list {
+      display: grid;
+      gap: 14px;
+    }
+
+    .qa-card {
+      padding: clamp(16px, 3.5vw, 24px);
+    }
+
+    .qa-number {
+      margin: 0 0 10px;
+      color: #365b9d;
+      font-size: 0.78rem;
+      font-weight: 750;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .qa-question {
+      margin: 0;
+      color: #17243b;
+      font-size: 1.05rem;
+      font-weight: 650;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .qa-answer-label {
+      margin: 18px 0 5px;
+      color: #24633d;
+      font-size: 0.82rem;
+      font-weight: 750;
+      text-transform: uppercase;
+    }
+
+    .qa-answer {
+      margin: 0;
+      color: #34445c;
+      line-height: 1.65;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .qa-pages {
+      margin: 14px 0 0;
+      color: #69768a;
+      font-size: 0.8rem;
+    }
+
+    .empty {
+      padding: 20px;
+      border-radius: 14px;
+      background: #fff;
+      color: #52627a;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 600px) {
+      main {
+        padding: 14px 12px max(24px, env(safe-area-inset-bottom));
+      }
+
+      .intro, .qa-card { border-radius: 15px; }
+
+      .actions { display: grid; grid-template-columns: 1fr 1fr; }
+      .actions a, .actions button { width: 100%; padding-inline: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html">← Past questions</a>
+    <span id="question-count" aria-live="polite"></span>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">AI study helper</p>
+      <h1>Questions &amp; answers</h1>
+      <p id="paper-name" class="paper-name"></p>
+      <p class="tip">Solutions are AI-generated. Check them against your course materials.</p>
+      <div class="actions">
+        <a id="open-paper" class="secondary" target="_blank" rel="noopener noreferrer">Open PDF</a>
+        <button id="generate" type="button">Generate solutions</button>
+      </div>
+    </section>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <section id="qa-list" class="qa-list" aria-label="Questions and answers"></section>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+
+      const owner = "SCodeGit";
+      const repository = "trial";
+      const branch = "main";
+      const params = new URLSearchParams(window.location.search);
+      const path = params.get("path") || "";
+      const sha = params.get("sha") || "";
+      const name = params.get("name") || path.split("/").pop() || "Past question PDF";
+      const paperName = document.getElementById("paper-name");
+      const openPaper = document.getElementById("open-paper");
+      const generateButton = document.getElementById("generate");
+      const status = document.getElementById("status");
+      const questionCount = document.getElementById("question-count");
+      const qaList = document.getElementById("qa-list");
+      const validPath = path && path.length <= 1024 && !path.startsWith("/") &&
+        path.split("/").every((part) => part && part !== "." && part !== "..") &&
+        /\.pdf$/i.test(path);
+      const validSha = /^[a-f0-9]{40}$/i.test(sha);
+
+      paperName.textContent = name;
+      openPaper.href = `https://raw.githubusercontent.com/${owner}/${repository}/${branch}/${path.split("/").map(encodeURIComponent).join("/")}`;
+      generateButton.addEventListener("click", generateSolutions);
+
+      function showStatus(message, loading) {
+        status.replaceChildren();
+        if (loading) {
+          const spinner = document.createElement("span");
+          spinner.className = "spinner";
+          spinner.setAttribute("aria-hidden", "true");
+          status.appendChild(spinner);
+        }
+        status.appendChild(document.createTextNode(message));
+      }
+
+      function renderQuestions(questions) {
+        qaList.replaceChildren();
+        questions.forEach((item, index) => {
+          const card = document.createElement("article");
+          card.className = "qa-card";
+
+          const number = document.createElement("p");
+          number.className = "qa-number";
+          number.textContent = `Question ${index + 1}`;
+
+          const question = document.createElement("p");
+          question.className = "qa-question";
+          question.textContent = item.question;
+
+          const answerLabel = document.createElement("h2");
+          answerLabel.className = "qa-answer-label";
+          answerLabel.textContent = "Answer";
+
+          const answer = document.createElement("p");
+          answer.className = "qa-answer";
+          answer.textContent = item.answer;
+
+          card.append(number, question, answerLabel, answer);
+          if (Array.isArray(item.pages) && item.pages.length) {
+            const pages = document.createElement("p");
+            pages.className = "qa-pages";
+            pages.textContent = `Source page${item.pages.length === 1 ? "" : "s"}: ${item.pages.join(", ")}`;
+            card.appendChild(pages);
+          }
+          qaList.appendChild(card);
+        });
+        questionCount.textContent = `${questions.length} ${questions.length === 1 ? "question" : "questions"}`;
+      }
+
+      async function generateSolutions() {
+        if (!validPath || !validSha) {
+          showStatus("This PDF link is invalid. Return to the past-questions page and try again.", false);
+          generateButton.disabled = true;
+          return;
+        }
+
+        generateButton.disabled = true;
+        generateButton.setAttribute("aria-busy", "true");
+        qaList.replaceChildren();
+        questionCount.textContent = "";
+        showStatus("Reading the paper and preparing answers…", true);
+        try {
+          const response = await fetch("/api/ai", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode: "solve", path, sha })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "Could not generate solutions.");
+          if (!Array.isArray(result.questions)) throw new Error("The AI returned an unreadable set of answers. Please retry.");
+          renderQuestions(result.questions);
+          if (result.questions.length) {
+            const pageSummary = Number.isInteger(result.pagesProcessed) && Number.isInteger(result.totalPages)
+              ? ` Used ${result.pagesProcessed} of ${result.totalPages} paper pages.`
+              : "";
+            showStatus(`Ready.${result.provider ? ` Solved with ${result.provider}.` : ""}${pageSummary}`, false);
+          } else {
+            showStatus("No readable questions were found in this paper. Open the PDF to check it, then try again later.", false);
+          }
+        } catch (error) {
+          showStatus(error.message || "Could not generate solutions. Please try again.", false);
+        } finally {
+          generateButton.disabled = false;
+          generateButton.removeAttribute("aria-busy");
+          generateButton.textContent = qaList.childElementCount ? "Generate again" : "Try again";
+        }
+      }
+
+      generateSolutions();
+    })();
+  </script>
+</body>
+</html>

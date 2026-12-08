@@ -214,14 +214,19 @@ body[data-theme="dark"] .pdf-list .question-image-link {
   min-width: 0;
 }
 
-.pdf-list .solve-with-ai {
+.pdf-list a.solve-with-ai {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   margin: 6px 0;
   padding: 10px 14px;
   border: 1px solid var(--accent);
   border-radius: 10px;
   background: var(--accent);
   color: #fff;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -404,15 +409,6 @@ footer:hover{opacity:1;color:var(--accent);}
   border-radius: 8px;
   border: 1px solid #ccc;
   transition: all 0.3s ease;
-}
-
-.sc-ai-disclosure {
-  margin: 8px 0;
-  padding: 8px;
-  border-radius: 8px;
-  background: rgba(30,58,138,0.08);
-  font-size: 0.78rem;
-  line-height: 1.4;
 }
 
 .sc-ai-status {
@@ -731,9 +727,6 @@ function closeModal(id) {
         <li>Search for questions on the main page, then select a site PDF here to ask about it or open it.</li>
       </ul>
     </div>
-    <div class="sc-ai-disclosure">
-      Extracted text from site PDFs is cached publicly in this project's GitHub repository. When you ask, your question and relevant text are sent to an external AI provider. Verify answers against the original PDF.
-    </div>
     <label for="scAIQuestion">Ask about a site PDF:</label>
     <textarea id="scAIQuestion" maxlength="2000" rows="3" placeholder="Type your question"></textarea>
     <button id="scAskQuestion" type="button">Ask AI</button>
@@ -857,36 +850,27 @@ function displayQuestionFiles(files){
       div.className="pdf-question-row";
       link.download=f.name;
       link.textContent=f.name;
-      const solveButton=document.createElement("button");
-      solveButton.type="button";
+      const solveButton=document.createElement("a");
+      const solutionUrl=new URL("solve.html",window.location.href);
+      solutionUrl.searchParams.set("path",f.path);
+      solutionUrl.searchParams.set("sha",f.sha||"");
+      solutionUrl.searchParams.set("name",f.name);
+      solveButton.href=solutionUrl.toString();
+      solveButton.target="_blank";
+      solveButton.rel="noopener noreferrer";
       solveButton.className="solve-with-ai";
       solveButton.textContent="Solve with AI";
       solveButton.setAttribute("aria-label",`Solve ${f.name} with AI`);
-      solveButton.addEventListener("click",()=>openAiChatForFile(f));
       div.appendChild(link);
       div.appendChild(solveButton);
     }
     if(isQuestionImage(f.name)) div.appendChild(link);
     pdfList.appendChild(div);
   });
-  document.querySelectorAll("#pdf-list a").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ if(link.download) window.open(adLink,"_blank"); const name=link.dataset.fileName||link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedFiles); }); });
+  document.querySelectorAll("#pdf-list a:not(.solve-with-ai)").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ if(link.download) window.open(adLink,"_blank"); const name=link.dataset.fileName||link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedFiles); }); });
   populateSCSiteSelector(files);
 }
 function populateSCSiteSelector(files){ scPDF.innerHTML=`<option value="">--Site files--</option>`; if(!files.length){ scPDF.innerHTML=`<option value="">--No files loaded--</option>`; return;} files.forEach(f=>{ const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`; const opt=document.createElement("option"); opt.value=rawURL; opt.dataset.path=f.path; opt.dataset.sha=f.sha||""; opt.textContent=f.name; scPDF.appendChild(opt); }); }
-
-function openAiChatForFile(file){
-  populateSCSiteSelector(loadedFiles);
-  const option=Array.from(scPDF.options).find(item=>item.dataset.path===file.path);
-  if(!option){
-    document.getElementById("scAIStatus").textContent="This PDF is not available in the AI chat yet.";
-    return;
-  }
-  scPDF.value=option.value;
-  content.style.display="block";
-  document.getElementById("scAIAnswer").hidden=true;
-  document.getElementById("scAIStatus").textContent=`Selected ${file.name}. Type your question below.`;
-  document.getElementById("scAIQuestion").focus({preventScroll:true});
-}
 
 /* Load universities on page load */
 (async()=>{ const baseURL=`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/`; const universities=await fetchFolder(baseURL); populateDropdown(uni,universities); })();
