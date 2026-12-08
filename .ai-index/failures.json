@@ -63,6 +63,24 @@
       "attempts": 1,
       "lastAttemptAt": "2026-12-08T22:09:51.399Z",
       "error": "Groq: HTTP 404"
+    },
+    {
+      "name": "2024 inclusive school base enquiry.pdf",
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2024 inclusive school base enquiry.pdf",
+      "sha": "d3f5a12faa99758192ecc4ed3fc22c9249232e86",
+      "stage": "ocr",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-08T22:11:43.976Z",
+      "error": "pdfinfo failed: Syntax Warning: May not be a PDF file (continuing anyway)\nSyntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't read xref table"
+    },
+    {
+      "name": "2024 TEEG 101 foundation.pdf",
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2024 TEEG 101 foundation.pdf",
+      "sha": "0de9803c2fefc65ee19ccc75b5731381e7b2eb30",
+      "stage": "solve",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-08T22:12:07.118Z",
+      "error": "Groq: HTTP 404"
     }
   ]
 }

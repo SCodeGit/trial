@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "sha": "21d768546607f2b3ccb440106ed674d786436e4e",
+  "path": "university of Ghana(UG)/level 100/sem 1/all programs/2023 SOCIAL STUDIES AND TVET.pdf",
+  "title": "SOCIAL STUDIES AND TVET",
+  "university": "university of Ghana(UG)",
+  "level": "Level 100",
+  "semester": "Semester 1",
+  "course": "SOCIAL STUDIES AND TVET",
+  "year": "2023",
+  "pageCount": 5,
+  "solvedAt": "2026-12-08T22:11:43.954Z",
+  "solvedBy": [
+    "Google Gemini"
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "question": "1. The following are the importance of technical skills EXCEPT\nA. boosting the confidence of people\nB. inculcating only cognitive skills\nC. making people work more efficiently\nD. equipping people with employability skills",
+      "answer": "B. inculcating only cognitive skills",
+      "keyPoints": [
+        "Technical skills emphasize hands-on, practical (psychomotor) abilities alongside knowledge, rather than inculcating only cognitive skills.",
+        "Technical skills boost confidence, improve work efficiency, and equip individuals with employability skills."
+      ],
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "Q2",
+      "question": "2. Which of the following is NOT a core value?\nA. Diversity\nB. Equity\nC. Innovation\nD. Respect",
+      "answer": "C. Innovation",
+      "keyPoints": [
+        "Diversity, Equity, and Respect are recognized core values in the curriculum.",
+        "Innovation is categorized under core competencies (specifically Creativity and Innovation) rather than a core value."
+      ],
+      "pages": [
+        1
+      ]
+    }
+  ]
+}

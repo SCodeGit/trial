@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "totalPdfs": 673,
+  "totalPdfs": 675,
   "ocrCompleted": 21,
-  "solvedPdfs": 4,
+  "solvedPdfs": 6,
   "papers": [
     {
       "sha": "4a2be2594d271696ed1df7504b66305ee22e9636",
@@ -215,9 +215,10 @@
       "semester": "Semester 1",
       "course": "ORAL COMMUNICATION AND FRENCH",
       "year": "2023",
+      "pageCount": 8,
       "hasOcr": true,
-      "hasAnswers": false,
-      "answerUrl": "",
+      "hasAnswers": true,
+      "answerUrl": "/ai-answers/a74393c643a74bc2badcbb69029587d7824e025d.json",
       "questionCount": 0,
       "questionsPreview": []
     },
@@ -231,11 +232,21 @@
       "semester": "Semester 1",
       "course": "SOCIAL STUDIES AND TVET",
       "year": "2023",
+      "pageCount": 5,
       "hasOcr": true,
-      "hasAnswers": false,
-      "answerUrl": "",
-      "questionCount": 0,
-      "questionsPreview": []
+      "hasAnswers": true,
+      "answerUrl": "/ai-answers/21d768546607f2b3ccb440106ed674d786436e4e.json",
+      "questionCount": 2,
+      "questionsPreview": [
+        {
+          "id": "Q1",
+          "snippet": "1. The following are the importance of technical skills EXCEPT\nA. boosting the confidence of people\nB. inculcating only cognitive skills\nC. making people work more efficiently\nD. equipping people with"
+        },
+        {
+          "id": "Q2",
+          "snippet": "2. Which of the following is NOT a core value?\nA. Diversity\nB. Equity\nC. Innovation\nD. Respect"
+        }
+      ]
     },
     {
       "sha": "d3f5a12faa99758192ecc4ed3fc22c9249232e86",
@@ -3127,6 +3138,38 @@
       "semester": "Semester 1",
       "course": "Theories In The Learning of Maths for Upper Primary TEUP 205",
       "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "6a407b488ec5158de6ba5268033a01cca6cce2c0",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/Principles And Rules Of A Ghanaian Lang (TWI) TEJS 209-TEEG 207-TEUP 215.pdf",
+      "name": "Principles And Rules Of A Ghanaian Lang (TWI) TEJS 209-TEEG 207-TEUP 215.pdf",
+      "title": "Principles And Rules Of A Ghanaian Lang (TWI) TEJS 209 TEEG 207 TEUP 215",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Principles And Rules Of A Ghanaian Lang (TWI) TEJS 209 TEEG 207 TEUP 215",
+      "year": "",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "7c075540600f0b5555956447791cd8b54ec84c28",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/Principles And Rules Of A Ghanaian Language, Fante, TEJS, TEEG, TEUP, 209.pdf",
+      "name": "Principles And Rules Of A Ghanaian Language, Fante, TEJS, TEEG, TEUP, 209.pdf",
+      "title": "Principles And Rules Of A Ghanaian Language, Fante, TEJS, TEEG, TEUP, 209",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Principles And Rules Of A Ghanaian Language, Fante, TEJS, TEEG, TEUP, 209",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
