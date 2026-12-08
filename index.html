@@ -203,6 +203,45 @@ body[data-theme="dark"] .pdf-list .question-image-link {
   object-fit: contain;
 }
 
+.pdf-list .pdf-question-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdf-list .pdf-question-row > a {
+  flex: 1;
+  min-width: 0;
+}
+
+.pdf-list .solve-with-ai {
+  flex: 0 0 auto;
+  margin: 6px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.pdf-list .solve-with-ai:hover {
+  background: var(--soft-accent);
+  box-shadow: 0 6px 18px var(--hover-shadow);
+}
+
+@media (max-width: 480px) {
+  .pdf-list .pdf-question-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .pdf-list .solve-with-ai {
+    margin: 0 0 10px;
+  }
+}
+
 /* Inputs & selects */
 body[data-theme="dark"] select,
 body[data-theme="dark"] input,
@@ -783,7 +822,8 @@ const uni=document.getElementById("university"),questionType=document.getElement
 let loadedFiles=[],cachedFolders={},recentOpened=[];
 function updateRecentUI(){if(!recentOpened.length){recentPanel.style.display="none";return;}recentPanel.style.display="block";recentList.innerHTML = recentOpened.map(n=>`<li>${n}</li>`).join("");}
 function showMessage(msg){ pdfList.innerHTML=`<div>${msg}</div>`; }
-function populateDropdown(dropdown,items){dropdown.innerHTML=`<option value="">Select ${dropdown.id.charAt(0).toUpperCase()+dropdown.id.slice(1)}</option>`;items.forEach(i=>{ if(i.type==="dir"&&!(dropdown===uni&&i.name.toLowerCase()==="api")){ const opt=document.createElement("option"); opt.value=i.path; opt.textContent=i.name; dropdown.appendChild(opt); } }); dropdown.disabled=false; }
+const nonUniversityRootFolders=new Set([".github",".vercel","api","build","coverage","dist","docs","node_modules","public","scripts","script","test","tests","vendor"]);
+function populateDropdown(dropdown,items){dropdown.innerHTML=`<option value="">Select ${dropdown.id.charAt(0).toUpperCase()+dropdown.id.slice(1)}</option>`;items.forEach(i=>{ const name=typeof i.name==="string"?i.name.trim():""; const isInfrastructure=dropdown===uni&&(name.startsWith(".")||nonUniversityRootFolders.has(name.toLowerCase())); if(i.type==="dir"&&name&&!isInfrastructure){ const opt=document.createElement("option"); opt.value=i.path; opt.textContent=name; dropdown.appendChild(opt); } }); dropdown.disabled=false; }
 function resetDropdowns(...dropdowns){ dropdowns.forEach(d=>{ d.innerHTML=`<option value="">Select ${d.id.charAt(0).toUpperCase()+d.id.slice(1)}</option>`; d.disabled=true;}); pdfList.innerHTML=""; loadedFiles=[]; scPDF.innerHTML=`<option value="">--No files loaded--</option>`;}
 async function fetchFolder(url,branch=config.singleRepo.branch){ const fullUrl = url.includes("?")?url:`${url}?ref=${branch}`; if(cachedFolders[fullUrl]) return cachedFolders[fullUrl]; try{ const res = await fetch(fullUrl); if(!res.ok) return []; const data=await res.json(); cachedFolders[fullUrl]=data; return data; } catch(e){console.error(e); return [];} }
 function isQuestionFile(name){return /\.(?:pdf|jpe?g|png|webp)$/i.test(name);}
@@ -800,6 +840,7 @@ function displayQuestionFiles(files){
     link.dataset.path=f.path;
     link.dataset.fileName=f.name;
     if(isQuestionImage(f.name)){
+      div.className="image-question-row";
       link.className="question-image-link";
       link.target="_blank";
       link.rel="noopener noreferrer";
@@ -813,16 +854,39 @@ function displayQuestionFiles(files){
       caption.textContent=f.name;
       link.appendChild(caption);
     }else{
+      div.className="pdf-question-row";
       link.download=f.name;
       link.textContent=f.name;
+      const solveButton=document.createElement("button");
+      solveButton.type="button";
+      solveButton.className="solve-with-ai";
+      solveButton.textContent="Solve with AI";
+      solveButton.setAttribute("aria-label",`Solve ${f.name} with AI`);
+      solveButton.addEventListener("click",()=>openAiChatForFile(f));
+      div.appendChild(link);
+      div.appendChild(solveButton);
     }
-    div.appendChild(link);
+    if(isQuestionImage(f.name)) div.appendChild(link);
     pdfList.appendChild(div);
   });
   document.querySelectorAll("#pdf-list a").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ if(link.download) window.open(adLink,"_blank"); const name=link.dataset.fileName||link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedFiles); }); });
   populateSCSiteSelector(files);
 }
 function populateSCSiteSelector(files){ scPDF.innerHTML=`<option value="">--Site files--</option>`; if(!files.length){ scPDF.innerHTML=`<option value="">--No files loaded--</option>`; return;} files.forEach(f=>{ const rawURL=`https://raw.githubusercontent.com/${config.singleRepo.owner}/${config.singleRepo.repo}/${config.singleRepo.branch}/${f.path}`; const opt=document.createElement("option"); opt.value=rawURL; opt.dataset.path=f.path; opt.dataset.sha=f.sha||""; opt.textContent=f.name; scPDF.appendChild(opt); }); }
+
+function openAiChatForFile(file){
+  populateSCSiteSelector(loadedFiles);
+  const option=Array.from(scPDF.options).find(item=>item.dataset.path===file.path);
+  if(!option){
+    document.getElementById("scAIStatus").textContent="This PDF is not available in the AI chat yet.";
+    return;
+  }
+  scPDF.value=option.value;
+  content.style.display="block";
+  document.getElementById("scAIAnswer").hidden=true;
+  document.getElementById("scAIStatus").textContent=`Selected ${file.name}. Type your question below.`;
+  document.getElementById("scAIQuestion").focus({preventScroll:true});
+}
 
 /* Load universities on page load */
 (async()=>{ const baseURL=`https://api.github.com/repos/${config.singleRepo.owner}/${config.singleRepo.repo}/contents/`; const universities=await fetchFolder(baseURL); populateDropdown(uni,universities); })();
