@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 671,
+  "totalPdfs": 673,
   "ocrCompleted": 21,
   "solvedPdfs": 4,
   "papers": [
@@ -3086,6 +3086,22 @@
       "questionsPreview": []
     },
     {
+      "sha": "b63f08cac6ec85cf60b97462590c6cca0510e1b5",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/2026 Principles & Rules Of A Ghanaian Lang (Dangme) TEEG 207, TEUP215,TEJS 209.pdf",
+      "name": "2026 Principles & Rules Of A Ghanaian Lang (Dangme) TEEG 207, TEUP215,TEJS 209.pdf",
+      "title": "Principles & Rules Of A Ghanaian Lang (Dangme) TEEG 207, TEUP215,TEJS 209",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Principles & Rules Of A Ghanaian Lang (Dangme) TEEG 207, TEUP215,TEJS 209",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
       "sha": "ba47b433a6ae9e026a885bf214f53f955937008f",
       "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/2026 Teaching Speaking And Listening for JHS Teaching TEJS 203.pdf",
       "name": "2026 Teaching Speaking And Listening for JHS Teaching TEJS 203.pdf",
@@ -3094,6 +3110,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Teaching Speaking And Listening for JHS Teaching TEJS 203",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "712352546480160ff4d63fa9287236a3a2946a9b",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/2026 Theories In The Learning of Maths for Upper Primary TEUP 205.pdf",
+      "name": "2026 Theories In The Learning of Maths for Upper Primary TEUP 205.pdf",
+      "title": "Theories In The Learning of Maths for Upper Primary TEUP 205",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Theories In The Learning of Maths for Upper Primary TEUP 205",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
