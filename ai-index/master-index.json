@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 677,
+  "totalPdfs": 678,
   "ocrCompleted": 21,
   "solvedPdfs": 7,
   "papers": [
@@ -3400,6 +3400,22 @@
       "semester": "Semester 1",
       "course": "HISTORY OF VISUAL ARTS",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "23402148063e11680df4e5ba46045a86076c365e",
+      "path": "university of Ghana(UG)/level 200/sem 1/TVET and Home Science/2026 Philosophical Foundation And concept in Home Economics TEJS 263.pdf",
+      "name": "2026 Philosophical Foundation And concept in Home Economics TEJS 263.pdf",
+      "title": "Philosophical Foundation And concept in Home Economics TEJS 263",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Philosophical Foundation And concept in Home Economics TEJS 263",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
