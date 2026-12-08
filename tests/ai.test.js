@@ -229,3 +229,55 @@ test("solve mode returns structured questions and answers from every cached page
   assert.match(providerRequest.messages[1].content, /\[Page 1\]/);
   assert.match(providerRequest.messages[1].content, /\[Page 2\]/);
 });
+
+test("allows a provider to respond after three seconds", async () => {
+  globalThis.__scodeAiCooldown.clear();
+  const previousAttempts = process.env.AI_MAX_PROVIDER_ATTEMPTS;
+  const previousTimeout = process.env.AI_PROVIDER_TIMEOUT_MS;
+  process.env.AI_MAX_PROVIDER_ATTEMPTS = "1";
+  process.env.AI_PROVIDER_TIMEOUT_MS = "5000";
+  global.fetch = async (url, options) => {
+    if (String(url).includes(".ai-cache/")) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          version: 1,
+          sha,
+          pages: [{ page: 1, text: "Question paper content for a test." }]
+        })
+      };
+    }
+
+    await new Promise((resolve, reject) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(Object.assign(new Error("Aborted"), { name: "AbortError" }));
+      };
+      const timer = setTimeout(() => {
+        options.signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, 3200);
+      options.signal.addEventListener("abort", onAbort, { once: true });
+    });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: "A delayed answer [page 1]." } }]
+      })
+    };
+  };
+
+  try {
+    const response = makeResponse();
+    await aiHandler(request("198.51.100.16"), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(JSON.parse(response.body).answer, "A delayed answer [page 1].");
+  } finally {
+    if (previousAttempts === undefined) delete process.env.AI_MAX_PROVIDER_ATTEMPTS;
+    else process.env.AI_MAX_PROVIDER_ATTEMPTS = previousAttempts;
+    if (previousTimeout === undefined) delete process.env.AI_PROVIDER_TIMEOUT_MS;
+    else process.env.AI_PROVIDER_TIMEOUT_MS = previousTimeout;
+  }
+});

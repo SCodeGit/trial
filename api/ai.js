@@ -326,7 +326,7 @@ async function handleAnswer(req, res) {
   const selectedPages = selectContext(pages, mode === "solve" ? "" : question);
   const context = selectedPages.map((page) => `[Page ${page.page}]\n${page.text}`).join("\n\n");
   const maxAttempts = readIntegerEnv("AI_MAX_PROVIDER_ATTEMPTS", 2, 1, 2);
-  const timeoutMs = readIntegerEnv("AI_PROVIDER_TIMEOUT_MS", 3000, 1000, 3000);
+  const timeoutMs = readIntegerEnv("AI_PROVIDER_TIMEOUT_MS", 10000, 1000, 10000);
   const maxTokens = mode === "solve"
     ? readIntegerEnv("AI_SOLVE_MAX_COMPLETION_TOKENS", 2200, 500, 4000)
     : readIntegerEnv("AI_MAX_COMPLETION_TOKENS", 700, 100, 1500);
