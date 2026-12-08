@@ -230,6 +230,61 @@ test("solve mode returns structured questions and answers from every cached page
   assert.match(providerRequest.messages[1].content, /\[Page 2\]/);
 });
 
+test("personalizes a saved answer without fetching OCR or exceeding input limits", async () => {
+  globalThis.__scodeAiCooldown.clear();
+  let providerRequest;
+  global.fetch = async (url, options) => {
+    if (String(url).includes("/ai-answers/")) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          version: 1,
+          sha,
+          questions: [{
+            id: "Q1",
+            question: "What is photosynthesis?",
+            answer: "Photosynthesis converts light energy into chemical energy."
+          }]
+        })
+      };
+    }
+    assert.doesNotMatch(String(url), /\.ai-cache\//);
+    providerRequest = JSON.parse(options.body);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: "Plants use light to make their food." } }]
+      })
+    };
+  };
+  const personalizeRequest = request("198.51.100.16");
+  personalizeRequest.body = {
+    mode: "personalize",
+    path: "University/Program/Paper.pdf",
+    sha,
+    question: "What is photosynthesis?",
+    questionId: "Q1",
+    style: "simpler"
+  };
+  const response = makeResponse();
+
+  await aiHandler(personalizeRequest, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.match(providerRequest.messages[0].content, /requested study style/i);
+  assert.match(providerRequest.messages[1].content, /plain language for a beginner/i);
+  assert.match(providerRequest.messages[1].content, /Photosynthesis converts light energy/);
+  assert.equal(JSON.parse(response.body).answer, "Plants use light to make their food.");
+
+  const invalidRequest = request("198.51.100.17");
+  invalidRequest.body = { ...personalizeRequest.body, style: "unsupported" };
+  const invalidResponse = makeResponse();
+  await aiHandler(invalidRequest, invalidResponse);
+  assert.equal(invalidResponse.statusCode, 400);
+});
+
 test("allows a provider to respond after three seconds", async () => {
   globalThis.__scodeAiCooldown.clear();
   const previousAttempts = process.env.AI_MAX_PROVIDER_ATTEMPTS;
@@ -271,7 +326,7 @@ test("allows a provider to respond after three seconds", async () => {
 
   try {
     const response = makeResponse();
-    await aiHandler(request("198.51.100.16"), response);
+    await aiHandler(request("198.51.100.18"), response);
     assert.equal(response.statusCode, 200);
     assert.equal(JSON.parse(response.body).answer, "A delayed answer [page 1].");
   } finally {

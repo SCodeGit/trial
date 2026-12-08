@@ -1,0 +1,149 @@
+name: Build the searchable past-question archive
+
+on:
+  push:
+    paths:
+      - "**/*.pdf"
+      - "**/*.PDF"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      retry_failed:
+        description: Retry papers currently in the failure backoff period
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: ai-archive-pipeline
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      AI_PROVIDER_1_URL: ${{ secrets.AI_PROVIDER_1_URL }}
+      AI_PROVIDER_1_API_KEY: ${{ secrets.AI_PROVIDER_1_API_KEY }}
+      AI_PROVIDER_1_MODEL: ${{ secrets.AI_PROVIDER_1_MODEL }}
+      AI_PROVIDER_1_NAME: ${{ secrets.AI_PROVIDER_1_NAME }}
+      AI_PROVIDER_2_URL: ${{ secrets.AI_PROVIDER_2_URL }}
+      AI_PROVIDER_2_API_KEY: ${{ secrets.AI_PROVIDER_2_API_KEY }}
+      AI_PROVIDER_2_MODEL: ${{ secrets.AI_PROVIDER_2_MODEL }}
+      AI_PROVIDER_2_NAME: ${{ secrets.AI_PROVIDER_2_NAME }}
+      AI_PROVIDER_3_URL: ${{ secrets.AI_PROVIDER_3_URL }}
+      AI_PROVIDER_3_API_KEY: ${{ secrets.AI_PROVIDER_3_API_KEY }}
+      AI_PROVIDER_3_MODEL: ${{ secrets.AI_PROVIDER_3_MODEL }}
+      AI_PROVIDER_3_NAME: ${{ secrets.AI_PROVIDER_3_NAME }}
+      AI_PROVIDER_4_URL: ${{ secrets.AI_PROVIDER_4_URL }}
+      AI_PROVIDER_4_API_KEY: ${{ secrets.AI_PROVIDER_4_API_KEY }}
+      AI_PROVIDER_4_MODEL: ${{ secrets.AI_PROVIDER_4_MODEL }}
+      AI_PROVIDER_4_NAME: ${{ secrets.AI_PROVIDER_4_NAME }}
+      AI_PROVIDER_5_URL: ${{ secrets.AI_PROVIDER_5_URL }}
+      AI_PROVIDER_5_API_KEY: ${{ secrets.AI_PROVIDER_5_API_KEY }}
+      AI_PROVIDER_5_MODEL: ${{ secrets.AI_PROVIDER_5_MODEL }}
+      AI_PROVIDER_5_NAME: ${{ secrets.AI_PROVIDER_5_NAME }}
+      AI_PROVIDER_6_URL: ${{ secrets.AI_PROVIDER_6_URL }}
+      AI_PROVIDER_6_API_KEY: ${{ secrets.AI_PROVIDER_6_API_KEY }}
+      AI_PROVIDER_6_MODEL: ${{ secrets.AI_PROVIDER_6_MODEL }}
+      AI_PROVIDER_6_NAME: ${{ secrets.AI_PROVIDER_6_NAME }}
+      AI_PROVIDER_7_URL: ${{ secrets.AI_PROVIDER_7_URL }}
+      AI_PROVIDER_7_API_KEY: ${{ secrets.AI_PROVIDER_7_API_KEY }}
+      AI_PROVIDER_7_MODEL: ${{ secrets.AI_PROVIDER_7_MODEL }}
+      AI_PROVIDER_7_NAME: ${{ secrets.AI_PROVIDER_7_NAME }}
+      AI_PROVIDER_8_URL: ${{ secrets.AI_PROVIDER_8_URL }}
+      AI_PROVIDER_8_API_KEY: ${{ secrets.AI_PROVIDER_8_API_KEY }}
+      AI_PROVIDER_8_MODEL: ${{ secrets.AI_PROVIDER_8_MODEL }}
+      AI_PROVIDER_8_NAME: ${{ secrets.AI_PROVIDER_8_NAME }}
+      AI_PROVIDER_9_URL: ${{ secrets.AI_PROVIDER_9_URL }}
+      AI_PROVIDER_9_API_KEY: ${{ secrets.AI_PROVIDER_9_API_KEY }}
+      AI_PROVIDER_9_MODEL: ${{ secrets.AI_PROVIDER_9_MODEL }}
+      AI_PROVIDER_9_NAME: ${{ secrets.AI_PROVIDER_9_NAME }}
+      AI_PROVIDER_10_URL: ${{ secrets.AI_PROVIDER_10_URL }}
+      AI_PROVIDER_10_API_KEY: ${{ secrets.AI_PROVIDER_10_API_KEY }}
+      AI_PROVIDER_10_MODEL: ${{ secrets.AI_PROVIDER_10_MODEL }}
+      AI_PROVIDER_10_NAME: ${{ secrets.AI_PROVIDER_10_NAME }}
+      AI_ARCHIVE_RETRY_FAILED: ${{ inputs.retry_failed }}
+    steps:
+      - name: Check out main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install local OCR tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes poppler-utils tesseract-ocr
+
+      - name: OCR and solve a bounded batch
+        id: archive
+        run: node scripts/process-archive.js 15
+
+      - name: Publish caches, answers, index, and progress
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- .ai-cache ai-index .ai-index
+          if [ -d ai-answers ]; then
+            git add -A -- ai-answers
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "Update searchable past-question archive"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
+
+      - name: Report run status
+        env:
+          STATUS: ${{ steps.archive.outputs.status }}
+          PENDING: ${{ steps.archive.outputs.pending }}
+          SOLVED: ${{ steps.archive.outputs.solved }}
+          OCR_CACHED: ${{ steps.archive.outputs.ocrCached }}
+          PROVIDER_CALLS: ${{ steps.archive.outputs.providerCalls }}
+          CALLS_TODAY: ${{ steps.archive.outputs.callsToday }}
+          DAILY_LIMIT: ${{ steps.archive.outputs.dailyCallLimit }}
+          QUOTA_PROVIDERS: ${{ steps.archive.outputs.quotaProviders }}
+        run: |
+          {
+            echo "## Past-question archive"
+            echo
+            echo "- Status: \`$STATUS\`"
+            echo "- PDFs solved this run: $SOLVED"
+            echo "- OCR caches created this run: $OCR_CACHED"
+            echo "- AI calls this run: $PROVIDER_CALLS"
+            echo "- AI calls used today: $CALLS_TODAY / $DAILY_LIMIT"
+            echo "- PDFs still awaiting answers: $PENDING"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report provider quota exhaustion
+        if: steps.archive.outputs.status == 'quota_limit'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROVIDERS: ${{ steps.archive.outputs.quotaProviders }}
+        run: |
+          title="AI archive quota reached"
+          body="All configured providers returned HTTP 429 during this archive run. The workflow stopped making AI requests. Providers: $PROVIDERS. The daily schedule will retry later; confirm the configured keys remain on free plans."
+          issue="$(gh issue list --state open --search "in:title $title" --json number,title --jq '.[] | select(.title == "AI archive quota reached") | .number' | head -n 1)"
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+      - name: Continue the bounded archive queue
+        if: steps.archive.outputs.status == 'more_work'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ai-archive-pipeline.yml --ref main

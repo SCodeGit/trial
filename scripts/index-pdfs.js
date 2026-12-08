@@ -71,6 +71,19 @@ function failureKey(failure) {
   return `${failure.sha}\0${failure.path}`;
 }
 
+function recordFailure(failures, pdf, error) {
+  const key = failureKey(pdf);
+  const previous = failures.get(key);
+  failures.set(key, {
+    name: path.posix.basename(pdf.path),
+    path: pdf.path,
+    sha: pdf.sha,
+    attempts: (previous ? previous.attempts : 0) + 1,
+    lastAttemptAt: new Date().toISOString(),
+    error: String(error.message || error).slice(0, 2000)
+  });
+}
+
 function readFailureLog(root) {
   const failurePath = path.join(root, CACHE_DIRECTORY, "failures.json");
   if (!fs.existsSync(failurePath)) return new Map();
@@ -246,6 +259,48 @@ async function extractPages(pdfPath) {
   return { pages, pageCount };
 }
 
+async function cachePdf(root, pdf, failures) {
+  const destination = cacheFile(root, pdf.sha);
+  const key = failureKey(pdf);
+  if (fs.existsSync(destination)) {
+    failures.delete(key);
+    return { cached: true, alreadyCached: true };
+  }
+
+  const pdfPath = path.join(root, ...pdf.path.split("/"));
+  const size = fs.statSync(pdfPath).size;
+  if (size > MAX_PDF_BYTES) {
+    return {
+      cached: false,
+      skippedLarge: true,
+      error: `File exceeds ${MAX_PDF_BYTES / (1024 * 1024)} MB.`
+    };
+  }
+
+  let indexedDocument;
+  try {
+    indexedDocument = await extractPages(pdfPath);
+  } catch (error) {
+    recordFailure(failures, pdf, error);
+    return { cached: false, error: String(error.message || error).slice(0, 2000) };
+  }
+
+  const { pages, pageCount } = indexedDocument;
+  const payload = {
+    version: 1,
+    sha: pdf.sha,
+    indexedAt: new Date().toISOString(),
+    pageCount,
+    pages
+  };
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  const temporaryPath = `${destination}.tmp`;
+  fs.writeFileSync(temporaryPath, JSON.stringify(payload));
+  fs.renameSync(temporaryPath, destination);
+  failures.delete(key);
+  return { cached: true, alreadyCached: false, pageCount };
+}
+
 async function indexBatch(root, limit) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("The batch limit must be between 1 and 100 PDFs.");
@@ -260,52 +315,20 @@ async function indexBatch(root, limit) {
   let skippedLarge = 0;
 
   for (const pdf of pdfs) {
-    const destination = cacheFile(root, pdf.sha);
-    const key = failureKey(pdf);
-    if (fs.existsSync(destination)) {
-      failures.delete(key);
-      continue;
-    }
-
-    const pdfPath = path.join(root, ...pdf.path.split("/"));
-    const size = fs.statSync(pdfPath).size;
-    if (size > MAX_PDF_BYTES) {
-      console.log(`Skipping ${pdf.path}: file exceeds ${MAX_PDF_BYTES / (1024 * 1024)} MB.`);
+    const result = await cachePdf(root, pdf, failures);
+    if (result.alreadyCached) continue;
+    if (result.skippedLarge) {
+      console.log(`Skipping ${pdf.path}: ${result.error}`);
       skippedLarge += 1;
       continue;
     }
-
-    let indexedDocument;
-    try {
-      indexedDocument = await extractPages(pdfPath);
-    } catch (error) {
-      console.error(`Could not index ${pdf.path}: ${error.message}`);
-      const previous = failures.get(key);
-      failures.set(key, {
-        name: path.posix.basename(pdf.path),
-        path: pdf.path,
-        sha: pdf.sha,
-        attempts: (previous ? previous.attempts : 0) + 1,
-        lastAttemptAt: new Date().toISOString(),
-        error: String(error.message || error).slice(0, 2000)
-      });
+    if (!result.cached) {
+      console.error(`Could not index ${pdf.path}: ${result.error}`);
       failed += 1;
       continue;
     }
-    const { pages, pageCount } = indexedDocument;
-    const payload = {
-      version: 1,
-      sha: pdf.sha,
-      indexedAt: new Date().toISOString(),
-      pageCount,
-      pages
-    };
-    const temporaryPath = `${destination}.tmp`;
-    fs.writeFileSync(temporaryPath, JSON.stringify(payload));
-    fs.renameSync(temporaryPath, destination);
-    failures.delete(key);
     indexed += 1;
-    console.log(`Indexed ${pdf.path} (${pageCount} pages, ${pdf.sha}).`);
+    console.log(`Indexed ${pdf.path} (${result.pageCount} pages, ${pdf.sha}).`);
     if (indexed >= limit) break;
   }
 
@@ -333,10 +356,14 @@ if (require.main === module) {
 }
 
 module.exports = {
+  cachePdf,
   cacheFile,
+  extractPages,
   mapWithConcurrency,
   parseGitTree,
   readFailureLog,
+  recordFailure,
+  trackedPdfs,
   writeCacheManifest,
   writeFailureLog
 };

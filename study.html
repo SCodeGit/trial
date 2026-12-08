@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1f44">
+  <title>AI Study Library | SCode Past Questions</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #17243b;
+      background: #f3f6fb;
+    }
+
+    * { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: #f3f6fb; }
+    a { color: #173a78; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 54px;
+      padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+      border-bottom: 1px solid #dfe6f0;
+      background: rgba(255,255,255,.96);
+      backdrop-filter: blur(12px);
+    }
+    .topbar a { font-weight: 650; text-decoration: none; }
+    main { width: min(100%, 1050px); margin: 0 auto; padding: 18px 16px max(30px, env(safe-area-inset-bottom)); }
+    h1 { margin: 0; color: #102b55; font-size: clamp(1.7rem, 6vw, 2.3rem); line-height: 1.15; }
+    .lede { margin: 8px 0 18px; color: #52627a; line-height: 1.5; }
+    .panel, .paper-card, .chat-message {
+      border: 1px solid #e0e7f1;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 6px 22px rgba(20,42,78,.05);
+    }
+    .panel { padding: clamp(14px, 3vw, 22px); margin-top: 16px; }
+    .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, .42fr); gap: 10px; }
+    input, select, button { min-height: 46px; border-radius: 11px; font: inherit; }
+    input, select { width: 100%; padding: 10px 12px; border: 1px solid #cbd6e6; background: #fff; color: #17243b; }
+    button { padding: 9px 14px; border: 1px solid #1e3a8a; background: #1e3a8a; color: #fff; font-weight: 650; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .65; }
+    .library-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 18px 2px 10px; }
+    .library-heading h2, .chat-panel h2 { margin: 0; color: #102b55; font-size: 1.2rem; }
+    #library-status, #chat-status { min-height: 24px; color: #52627a; font-size: .9rem; }
+    .paper-list { display: grid; gap: 10px; }
+    .paper-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px; }
+    .paper-info { min-width: 0; }
+    .paper-title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+    .paper-meta { margin: 5px 0 0; color: #65738a; font-size: .88rem; line-height: 1.45; }
+    .paper-preview { margin: 8px 0 0; color: #43536b; font-size: .9rem; line-height: 1.45; }
+    .paper-link { display: inline-flex; min-height: 42px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 8px 12px; border-radius: 10px; background: #edf3ff; font-weight: 650; text-decoration: none; }
+    .chat-panel form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+    .chat-panel label { display: block; margin: 12px 0 6px; color: #43536b; font-size: .9rem; font-weight: 600; }
+    .chat-message { margin-top: 10px; padding: 13px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .chat-message.user { margin-left: 12%; background: #edf3ff; }
+    .chat-message.assistant { margin-right: 12%; }
+    .chat-source { display: inline-block; margin-top: 8px; font-size: .84rem; }
+    .empty { padding: 16px; border-radius: 12px; background: #fff; color: #52627a; line-height: 1.5; }
+    @media (max-width: 620px) {
+      main { padding: 14px 12px max(24px, env(safe-area-inset-bottom)); }
+      .filters { grid-template-columns: 1fr; }
+      .paper-card { align-items: flex-start; }
+      .paper-link { max-width: 110px; text-align: center; }
+      .chat-panel form { grid-template-columns: 1fr; }
+      .chat-panel form button { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="index.html">← Past questions</a>
+    <span id="archive-count" aria-live="polite"></span>
+  </header>
+  <main>
+    <h1>AI Study Library</h1>
+    <p class="lede">Search papers and saved answers. Open any paper to read its answer key or ask a question from the PDF.</p>
+
+    <section class="panel" aria-label="Search past questions">
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search course, year, question…" autocomplete="off">
+        <select id="type-filter" aria-label="Filter by paper type">
+          <option value="all">All papers</option>
+          <option value="exam">Exams</option>
+          <option value="quiz">Quizzes</option>
+        </select>
+      </div>
+      <div class="library-heading">
+        <h2>Past-question papers</h2>
+        <span id="result-count"></span>
+      </div>
+      <p id="library-status" role="status" aria-live="polite">Loading the searchable library…</p>
+      <div id="paper-list" class="paper-list"></div>
+    </section>
+
+    <section class="panel chat-panel" aria-labelledby="chat-title">
+      <h2 id="chat-title">Ask the study helper</h2>
+      <p class="lede">The helper checks saved answers first. If none match, you can choose a paper for a live question.</p>
+      <label for="chat-paper">Paper for a live question (optional)</label>
+      <select id="chat-paper">
+        <option value="">Choose a paper</option>
+      </select>
+      <form id="chat-form">
+        <input id="chat-question" type="text" maxlength="2000" placeholder="Ask a question about a past paper" required>
+        <button id="chat-submit" type="submit">Ask</button>
+      </form>
+      <p id="chat-status" role="status" aria-live="polite"></p>
+      <div id="chat-history" aria-live="polite"></div>
+    </section>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+
+      const papers = [];
+      const answerCache = new Map();
+      const searchInput = document.getElementById("search");
+      const typeFilter = document.getElementById("type-filter");
+      const paperList = document.getElementById("paper-list");
+      const libraryStatus = document.getElementById("library-status");
+      const resultCount = document.getElementById("result-count");
+      const chatPaper = document.getElementById("chat-paper");
+      const chatForm = document.getElementById("chat-form");
+      const chatQuestion = document.getElementById("chat-question");
+      const chatSubmit = document.getElementById("chat-submit");
+      const chatStatus = document.getElementById("chat-status");
+      const chatHistory = document.getElementById("chat-history");
+
+      function questionType(paper) {
+        return /(?:^|\/)quiz(?:\/|$)/i.test(paper.path) ? "quiz" : "exam";
+      }
+
+      function searchableText(paper) {
+        return [
+          paper.name, paper.title, paper.university, paper.level, paper.semester,
+          paper.course, paper.year, paper.path,
+          ...(paper.questionsPreview || []).map((item) => item.snippet)
+        ].join(" ").toLowerCase();
+      }
+
+      function scoreText(text, terms) {
+        const lower = text.toLowerCase();
+        return terms.reduce((score, term) => score + (lower.includes(term) ? 1 : 0), 0);
+      }
+
+      function renderLibrary() {
+        const terms = searchInput.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+        const selectedType = typeFilter.value;
+        const matches = papers.filter((paper) =>
+          (selectedType === "all" || questionType(paper) === selectedType) &&
+          (!terms.length || terms.every((term) => searchableText(paper).includes(term)))
+        );
+        resultCount.textContent = `${matches.length} ${matches.length === 1 ? "paper" : "papers"}`;
+        paperList.replaceChildren();
+        if (!matches.length) {
+          const empty = document.createElement("p");
+          empty.className = "empty";
+          empty.textContent = "No papers match yet. Try a shorter search or another paper type.";
+          paperList.appendChild(empty);
+          return;
+        }
+        matches.slice(0, 60).forEach((paper) => {
+          const card = document.createElement("article");
+          card.className = "paper-card";
+          const info = document.createElement("div");
+          info.className = "paper-info";
+          const title = document.createElement("p");
+          title.className = "paper-title";
+          title.textContent = paper.title || paper.name;
+          const meta = document.createElement("p");
+          meta.className = "paper-meta";
+          meta.textContent = [
+            paper.university,
+            paper.level,
+            paper.semester,
+            paper.year,
+            questionType(paper) === "quiz" ? "Quiz" : "Exam",
+            paper.hasAnswers ? `${paper.questionCount} saved answers` : "No saved answer key yet"
+          ].filter(Boolean).join(" · ");
+          info.append(title, meta);
+          const preview = paper.questionsPreview && paper.questionsPreview[0];
+          if (preview && preview.snippet) {
+            const text = document.createElement("p");
+            text.className = "paper-preview";
+            text.textContent = preview.snippet;
+            info.appendChild(text);
+          }
+          const link = document.createElement("a");
+          link.className = "paper-link";
+          link.href = `solve.html?path=${encodeURIComponent(paper.path)}&sha=${encodeURIComponent(paper.sha)}&name=${encodeURIComponent(paper.name)}`;
+          link.textContent = paper.hasAnswers ? "Open answers" : "Open paper";
+          link.setAttribute("aria-label", `${link.textContent}: ${paper.name}`);
+          card.append(info, link);
+          paperList.appendChild(card);
+        });
+      }
+
+      function addChatMessage(text, role, source) {
+        const message = document.createElement("div");
+        message.className = `chat-message ${role}`;
+        message.textContent = text;
+        if (source && source.paper) {
+          const link = document.createElement("a");
+          link.className = "chat-source";
+          link.href = `solve.html?path=${encodeURIComponent(source.paper.path)}&sha=${encodeURIComponent(source.paper.sha)}&name=${encodeURIComponent(source.paper.name)}`;
+          link.textContent = `${source.paper.name}${source.pages && source.pages.length ? ` · page${source.pages.length === 1 ? "" : "s"} ${source.pages.join(", ")}` : ""}`;
+          message.appendChild(document.createElement("br"));
+          message.appendChild(link);
+        }
+        chatHistory.appendChild(message);
+      }
+
+      async function loadAnswers(paper) {
+        if (answerCache.has(paper.sha)) return answerCache.get(paper.sha);
+        if (!paper.hasAnswers || !paper.answerUrl) return null;
+        const response = await fetch(paper.answerUrl);
+        if (!response.ok) throw new Error("A saved answer file could not be loaded.");
+        const answer = await response.json();
+        if (!answer || answer.version !== 1 || answer.sha !== paper.sha ||
+            !Array.isArray(answer.questions)) {
+          throw new Error("A saved answer file has an invalid format.");
+        }
+        answerCache.set(paper.sha, answer);
+        return answer;
+      }
+
+      async function answerFromArchive(question) {
+        const terms = question.toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+        const candidates = papers
+          .filter((paper) => paper.hasAnswers && paper.answerUrl)
+          .map((paper) => ({ paper, score: scoreText(searchableText(paper), terms) }))
+          .filter((item) => item.score > 0)
+          .sort((left, right) => right.score - left.score)
+          .slice(0, 3);
+        let best;
+        for (const candidate of candidates) {
+          const answer = await loadAnswers(candidate.paper);
+          const matching = (answer ? answer.questions : [])
+            .map((item) => ({
+              item,
+              score: scoreText(`${item.question} ${item.answer}`, terms) +
+                scoreText(item.question, terms)
+            }))
+            .sort((left, right) => right.score - left.score)[0];
+          if (matching && matching.score > (best ? best.score : 0)) {
+            best = { paper: candidate.paper, ...matching };
+          }
+        }
+        return best;
+      }
+
+      function selectedPaper() {
+        return papers.find((paper) => paper.sha === chatPaper.value);
+      }
+
+      chatForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const question = chatQuestion.value.trim();
+        if (!question) return;
+        chatQuestion.value = "";
+        addChatMessage(question, "user");
+        chatSubmit.disabled = true;
+        chatStatus.textContent = "Checking saved answers…";
+        try {
+          const match = await answerFromArchive(question);
+          if (match) {
+            addChatMessage(match.item.answer, "assistant", {
+              paper: match.paper,
+              pages: match.item.pages
+            });
+            chatStatus.textContent = "Answered from a saved answer key.";
+            return;
+          }
+
+          const paper = selectedPaper();
+          if (!paper) {
+            chatStatus.textContent = "No saved answer matched. Choose a paper above to ask live AI.";
+            addChatMessage(
+              "I couldn't find a saved answer for that question. Choose a past paper above and ask again for a live answer.",
+              "assistant"
+            );
+            return;
+          }
+          chatStatus.textContent = "No saved answer matched. Asking about the selected paper…";
+          const response = await fetch("/api/ai", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "answer",
+              path: paper.path,
+              sha: paper.sha,
+              question
+            })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "The live answer is unavailable.");
+          addChatMessage(result.answer, "assistant", { paper });
+          chatStatus.textContent = "Answered using the selected paper.";
+        } catch (error) {
+          chatStatus.textContent = error.message || "The study helper could not answer. Please try again.";
+        } finally {
+          chatSubmit.disabled = false;
+        }
+      });
+
+      searchInput.addEventListener("input", renderLibrary);
+      typeFilter.addEventListener("change", renderLibrary);
+
+      async function loadIndex() {
+        try {
+          const response = await fetch("/ai-index/master-index.json");
+          if (!response.ok) throw new Error("The searchable library is not available yet.");
+          const index = await response.json();
+          if (!index || index.version !== 1 || !Array.isArray(index.papers)) {
+            throw new Error("The searchable library has an invalid format.");
+          }
+          papers.push(...index.papers.filter((paper) =>
+            paper && /^[a-f0-9]{40}$/.test(paper.sha) &&
+            typeof paper.path === "string" && /\.pdf$/i.test(paper.path)
+          ));
+          document.getElementById("archive-count").textContent =
+            `${index.solvedPdfs || 0} answer keys`;
+          chatPaper.replaceChildren(new Option("Choose a paper", ""));
+          papers.forEach((paper) => {
+            const option = new Option(
+              `${paper.name}${paper.hasAnswers ? " · saved answers" : ""}`,
+              paper.sha
+            );
+            chatPaper.appendChild(option);
+          });
+          libraryStatus.textContent = `${index.ocrCompleted || 0} papers indexed · ${index.solvedPdfs || 0} saved answer keys.`;
+          renderLibrary();
+        } catch (error) {
+          libraryStatus.textContent = error.message || "The searchable library could not be loaded.";
+          paperList.replaceChildren();
+          chatPaper.disabled = true;
+        }
+      }
+
+      loadIndex();
+    })();
+  </script>
+</body>
+</html>

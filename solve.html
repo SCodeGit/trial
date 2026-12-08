@@ -194,6 +194,38 @@
       font-size: 0.8rem;
     }
 
+    .key-points {
+      margin: 12px 0 0;
+      padding-left: 22px;
+      color: #34445c;
+      line-height: 1.55;
+    }
+
+    .personalize {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .personalize button {
+      min-height: 42px;
+      padding: 8px 12px;
+      border: 1px solid #cbd6e6;
+      border-radius: 10px;
+      background: #f7f9fc;
+      color: #173a78;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .personalize button:disabled { opacity: 0.6; cursor: wait; }
+    .personalize-status { margin: 8px 0 0; color: #52627a; font-size: 0.88rem; }
+    .personalized-answer { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e0e7f1; }
+    .personalized-answer h3 { margin: 0 0 6px; color: #24633d; font-size: 0.82rem; }
+    .personalized-answer p { margin: 0; color: #34445c; line-height: 1.65; white-space: pre-wrap; }
+
     .empty {
       padding: 20px;
       border-radius: 14px;
@@ -234,7 +266,7 @@
       <p class="tip">Solutions are AI-generated. Check them against your course materials.</p>
       <div class="actions">
         <a id="open-paper" class="secondary" target="_blank" rel="noopener noreferrer">Open PDF</a>
-        <button id="generate" type="button">Generate solutions</button>
+        <button id="generate" type="button">Generate live solutions</button>
       </div>
     </section>
     <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -300,15 +332,96 @@
           answer.textContent = item.answer;
 
           card.append(number, question, answerLabel, answer);
+          if (Array.isArray(item.keyPoints) && item.keyPoints.length) {
+            const keyPoints = document.createElement("ul");
+            keyPoints.className = "key-points";
+            item.keyPoints.forEach((point) => {
+              const entry = document.createElement("li");
+              entry.textContent = point;
+              keyPoints.appendChild(entry);
+            });
+            card.appendChild(keyPoints);
+          }
           if (Array.isArray(item.pages) && item.pages.length) {
             const pages = document.createElement("p");
             pages.className = "qa-pages";
             pages.textContent = `Source page${item.pages.length === 1 ? "" : "s"}: ${item.pages.join(", ")}`;
             card.appendChild(pages);
           }
+
+          const personalize = document.createElement("div");
+          personalize.className = "personalize";
+          personalize.setAttribute("aria-label", "Choose another explanation style");
+          const personalizeStatus = document.createElement("p");
+          personalizeStatus.className = "personalize-status";
+          personalizeStatus.setAttribute("role", "status");
+          personalizeStatus.setAttribute("aria-live", "polite");
+          const personalizedAnswer = document.createElement("section");
+          personalizedAnswer.className = "personalized-answer";
+          personalizedAnswer.hidden = true;
+          const personalizedLabel = document.createElement("h3");
+          const personalizedText = document.createElement("p");
+          personalizedAnswer.append(personalizedLabel, personalizedText);
+          const styles = [
+            ["simpler", "Simpler"],
+            ["more_detail", "More detail"],
+            ["examples", "Add example"],
+            ["steps", "Step by step"]
+          ];
+          styles.forEach(([style, label]) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = label;
+            button.addEventListener("click", () => personalizeAnswer(
+              item,
+              style,
+              personalize,
+              personalizeStatus,
+              personalizedAnswer,
+              personalizedLabel,
+              personalizedText
+            ));
+            personalize.appendChild(button);
+          });
+          if (/^Q\d{1,5}$/.test(item.id || "")) {
+            card.append(personalize, personalizeStatus, personalizedAnswer);
+          }
           qaList.appendChild(card);
         });
         questionCount.textContent = `${questions.length} ${questions.length === 1 ? "question" : "questions"}`;
+      }
+
+      async function personalizeAnswer(item, style, controls, statusNode, resultNode, labelNode, textNode) {
+        if (!validPath || !validSha) return;
+        controls.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+        statusNode.textContent = "Preparing another explanation…";
+        try {
+          const response = await fetch("/api/ai", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "personalize",
+              path,
+              sha,
+              question: item.question,
+              questionId: item.id,
+              style
+            })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "Could not personalize this answer.");
+          if (typeof result.answer !== "string" || !result.answer.trim()) {
+            throw new Error("The AI returned an empty explanation. Please try again.");
+          }
+          textNode.textContent = result.answer;
+          labelNode.textContent = `Another way to understand it${result.provider ? ` · ${result.provider}` : ""}`;
+          resultNode.hidden = false;
+          statusNode.textContent = "Explanation ready.";
+        } catch (error) {
+          statusNode.textContent = error.message || "Could not personalize this answer. Please try again.";
+        } finally {
+          controls.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+        }
       }
 
       async function generateSolutions() {
@@ -322,7 +435,7 @@
         generateButton.setAttribute("aria-busy", "true");
         qaList.replaceChildren();
         questionCount.textContent = "";
-        showStatus("Reading the paper and preparing answers…", true);
+        showStatus("Checking saved answers, then preparing live answers if needed…", true);
         try {
           const response = await fetch("/api/ai", {
             method: "POST",
@@ -350,7 +463,39 @@
         }
       }
 
-      generateSolutions();
+      async function loadSavedAnswers() {
+        if (!validPath || !validSha) {
+          showStatus("This PDF link is invalid. Return to the past-questions page and try again.", false);
+          generateButton.disabled = true;
+          return;
+        }
+        try {
+          const response = await fetch(`/ai-answers/${encodeURIComponent(sha.toLowerCase())}.json`);
+          if (response.status === 404) {
+            showStatus("No saved answer key yet. Preparing live solutions…", true);
+            await generateSolutions();
+            return;
+          }
+          if (!response.ok) throw new Error("Saved answers are temporarily unavailable.");
+          const saved = await response.json();
+          if (!saved || saved.version !== 1 || saved.sha !== sha.toLowerCase() ||
+              !Array.isArray(saved.questions) ||
+              saved.questions.some((item) => !item || typeof item.question !== "string" ||
+                typeof item.answer !== "string")) {
+            throw new Error("The saved answer file is invalid.");
+          }
+          renderQuestions(saved.questions);
+          showStatus(saved.questions.length
+            ? "Saved answer key loaded. Choose an explanation style below any answer."
+            : "No questions were detected in the saved answer key. Open the PDF to check it.", false);
+          generateButton.textContent = "Generate live solutions";
+        } catch (error) {
+          showStatus(`${error.message || "Saved answers could not be loaded."} Trying live AI…`, true);
+          await generateSolutions();
+        }
+      }
+
+      loadSavedAnswers();
     })();
   </script>
 </body>
