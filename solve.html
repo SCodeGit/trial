@@ -302,7 +302,7 @@
       openPaper.href = `https://raw.githubusercontent.com/${owner}/${repository}/${branch}/${path.split("/").map(encodeURIComponent).join("/")}`;
       downloadPaper.hidden = !validPath;
       if (validPath) {
-        downloadPaper.href = `/${path.split("/").map(encodeURIComponent).join("/")}`;
+        downloadPaper.href = `https://raw.githubusercontent.com/${owner}/${repository}/${branch}/${path.split("/").map(encodeURIComponent).join("/")}`;
         downloadPaper.download = path.split("/").pop();
       }
       generateButton.addEventListener("click", generateSolutions);
