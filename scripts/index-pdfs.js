@@ -45,6 +45,28 @@ function cacheFile(root, sha) {
   return path.join(root, CACHE_DIRECTORY, `${sha}.json`);
 }
 
+function writeCacheManifest(root, pdfs) {
+  const manifestPath = path.join(root, CACHE_DIRECTORY, "manifest.json");
+  const manifest = {
+    version: 1,
+    files: pdfs
+      .filter((pdf) => fs.existsSync(cacheFile(root, pdf.sha)))
+      .map((pdf) => ({
+        name: path.posix.basename(pdf.path),
+        path: pdf.path,
+        sha: pdf.sha
+      }))
+  };
+  const contents = `${JSON.stringify(manifest, null, 2)}\n`;
+  if (fs.existsSync(manifestPath) && fs.readFileSync(manifestPath, "utf8") === contents) {
+    return manifestPath;
+  }
+  const temporaryPath = `${manifestPath}.tmp`;
+  fs.writeFileSync(temporaryPath, contents);
+  fs.renameSync(temporaryPath, manifestPath);
+  return manifestPath;
+}
+
 function normalizeText(value) {
   return String(value || "").replace(/\x00/g, "").replace(/\x0c/g, "\n").trim();
 }
@@ -183,11 +205,12 @@ async function indexBatch(root, limit) {
 
   const cacheDirectory = path.join(root, CACHE_DIRECTORY);
   fs.mkdirSync(cacheDirectory, { recursive: true });
+  const pdfs = trackedPdfs(root);
   let indexed = 0;
   let failed = 0;
   let skippedLarge = 0;
 
-  for (const pdf of trackedPdfs(root)) {
+  for (const pdf of pdfs) {
     const destination = cacheFile(root, pdf.sha);
     if (fs.existsSync(destination)) continue;
 
@@ -223,6 +246,7 @@ async function indexBatch(root, limit) {
     if (indexed >= limit) break;
   }
 
+  writeCacheManifest(root, pdfs);
   console.log(`Indexed ${indexed} PDF(s); failed ${failed}; skipped ${skippedLarge} oversized PDF(s).`);
   return indexed;
 }
@@ -237,4 +261,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { cacheFile, mapWithConcurrency, parseGitTree };
+module.exports = { cacheFile, mapWithConcurrency, parseGitTree, writeCacheManifest };

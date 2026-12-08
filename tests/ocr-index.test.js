@@ -2,8 +2,15 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
-const { cacheFile, mapWithConcurrency, parseGitTree } = require("../scripts/index-pdfs");
+const {
+  cacheFile,
+  mapWithConcurrency,
+  parseGitTree,
+  writeCacheManifest
+} = require("../scripts/index-pdfs");
 
 test("parses tracked PDFs and excludes cache paths and non-PDF files", () => {
   const pdfSha = "a".repeat(40);
@@ -43,4 +50,29 @@ test("runs page scans concurrently while retaining document order", async () => 
 
   assert.equal(maxActiveScans, 2);
   assert.deepEqual(results, ["page-1", "page-2", "page-3", "page-4"]);
+});
+
+test("writes source names and paths for cached PDFs to the manifest", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "scode-cache-test-"));
+  const cachedSha = "c".repeat(40);
+  const uncachedSha = "d".repeat(40);
+  try {
+    fs.mkdirSync(path.join(root, ".ai-cache"), { recursive: true });
+    fs.writeFileSync(cacheFile(root, cachedSha), "{}");
+    const manifestPath = writeCacheManifest(root, [
+      { path: "University/Program/Paper One.pdf", sha: cachedSha },
+      { path: "University/Program/Paper Two.pdf", sha: uncachedSha }
+    ]);
+
+    assert.deepEqual(JSON.parse(fs.readFileSync(manifestPath, "utf8")), {
+      version: 1,
+      files: [{
+        name: "Paper One.pdf",
+        path: "University/Program/Paper One.pdf",
+        sha: cachedSha
+      }]
+    });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
