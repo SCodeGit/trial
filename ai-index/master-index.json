@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 668,
+  "totalPdfs": 669,
   "ocrCompleted": 21,
   "solvedPdfs": 0,
   "papers": [
@@ -3021,6 +3021,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Ghanaian Identity, Culture And Arts UGTE201",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "84dc18d5e7b4963e8d84f5a3f76407be9ea7418e",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/2026 Introduction to English Language TEUP 211.pdf",
+      "name": "2026 Introduction to English Language TEUP 211.pdf",
+      "title": "Introduction to English Language TEUP 211",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Introduction to English Language TEUP 211",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
