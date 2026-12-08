@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "totalPdfs": 676,
+  "totalPdfs": 677,
   "ocrCompleted": 21,
-  "solvedPdfs": 6,
+  "solvedPdfs": 7,
   "papers": [
     {
       "sha": "4a2be2594d271696ed1df7504b66305ee22e9636",
@@ -306,11 +306,33 @@
       "semester": "Semester 1",
       "course": "TEJS 105 language",
       "year": "2024",
+      "pageCount": 3,
       "hasOcr": true,
-      "hasAnswers": false,
-      "answerUrl": "",
-      "questionCount": 0,
-      "questionsPreview": []
+      "hasAnswers": true,
+      "answerUrl": "/ai-answers/d452c6109166d362c30d59e0b878d0fb54995006.json",
+      "questionCount": 17,
+      "questionsPreview": [
+        {
+          "id": "Q1",
+          "snippet": "1. Learning a language by focusing on the arrangement of the words in sentences falls under the...\nA. Lexical level\nB. Phonological level\nC. Semantic level\nD. Syntactic level"
+        },
+        {
+          "id": "Q2",
+          "snippet": "2. Learning a language by accurately focusing on the sounds of the words falls under the...\nA. Lexical level\nB. Phonological level\nC. Semantic level\nD. Syntactic level"
+        },
+        {
+          "id": "Q3",
+          "snippet": "3. Learning a language by focusing on the ability to understand the content of the message falls under the...\nA. Lexical level\nB. Phonological level\nC. Semantic level\nD. Syntactical level"
+        },
+        {
+          "id": "Q4",
+          "snippet": "4. Five children are picking up a language unconsciously because they are exposed to it. This process of picking up the language is termed as\nA. Language acquisition\nB. Language learning\nC. Language u"
+        },
+        {
+          "id": "Q5",
+          "snippet": "5. A group of children is picking up a language in a formal setting to enable them to speak it well and fluently. Picking up a language in a formal setting is known as\nA. Language acquisition\nB. Langu"
+        }
+      ]
     },
     {
       "sha": "9c6679a73c74f92c165fd294421a6d1794ca738f",
@@ -3138,6 +3160,22 @@
       "semester": "Semester 1",
       "course": "Theories In The Learning of Maths for Upper Primary TEUP 205",
       "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "a9abe42552f1b8c85af49a7890cd8f9ffdc7c955",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/Integrated Science 1 for upper primary ,TEUP 207.pdf",
+      "name": "Integrated Science 1 for upper primary ,TEUP 207.pdf",
+      "title": "Integrated Science 1 for upper primary ,TEUP 207",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Integrated Science 1 for upper primary ,TEUP 207",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
