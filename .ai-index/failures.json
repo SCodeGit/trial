@@ -36,6 +36,15 @@
       "attempts": 1,
       "lastAttemptAt": "2026-12-08T22:02:46.363Z",
       "error": "Groq: HTTP 404"
+    },
+    {
+      "name": "2022 maths.pdf",
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2022 maths.pdf",
+      "sha": "6fd6e65a24cb073ad18abf7e5e5cb6d383234752",
+      "stage": "solve",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-08T22:04:43.550Z",
+      "error": "Groq: HTTP 404"
     }
   ]
 }

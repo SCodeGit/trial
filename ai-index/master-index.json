@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 669,
+  "totalPdfs": 670,
   "ocrCompleted": 21,
   "solvedPdfs": 0,
   "papers": [
@@ -3037,6 +3037,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Introduction to English Language TEUP 211",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "ba47b433a6ae9e026a885bf214f53f955937008f",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/2026 Teaching Speaking And Listening for JHS Teaching TEJS 203.pdf",
+      "name": "2026 Teaching Speaking And Listening for JHS Teaching TEJS 203.pdf",
+      "title": "Teaching Speaking And Listening for JHS Teaching TEJS 203",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Teaching Speaking And Listening for JHS Teaching TEJS 203",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
