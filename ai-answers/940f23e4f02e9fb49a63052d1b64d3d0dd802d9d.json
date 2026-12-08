@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "sha": "940f23e4f02e9fb49a63052d1b64d3d0dd802d9d",
+  "path": "university of Ghana(UG)/level 100/sem 1/all programs/2023 FOUNDATIONS.pdf",
+  "title": "FOUNDATIONS",
+  "university": "university of Ghana(UG)",
+  "level": "Level 100",
+  "semester": "Semester 1",
+  "course": "FOUNDATIONS",
+  "year": "2023",
+  "pageCount": 5,
+  "solvedAt": "2026-12-08T22:06:59.017Z",
+  "solvedBy": [
+    "Google Gemini"
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "question": "1. Sammy is a banker. He thinks that anyone at all can be a teacher and that the teaching profession has a lot of untrained personnel. How do you describe Sammy’s misconception about the teaching profession?\nA. Entry to the teaching profession is not restricted\nB. There is low level of expertise in the teaching profession\nC. Codes of ethics are not rigidly enforced in the teaching profession\nD. Teachers have poor conditions of service",
+      "answer": "A. Entry to the teaching profession is not restricted",
+      "keyPoints": [
+        "Thinking that anyone at all can teach and that the profession has many untrained personnel reflects the misconception that entry into teaching has no restrictions.",
+        "In reality, teaching is a regulated profession requiring formal training, certification, and licensing."
+      ],
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "Q2",
+      "question": "2. All the following are reasons for establishing castle schools by the Europeans EXCEPT\nA. educate children they had with local women.\nB. spread Christianity to the people.\nC. train people as clerk to assist them.\nD. teach the local children some surviving skills.",
+      "answer": "D. teach the local children some surviving skills.",
+      "keyPoints": [
+        "European castle schools aimed to educate mulatto children (children of European traders and local women), spread Christianity, and train local clerks and interpreters.",
+        "Teaching survival skills for local community life was a purpose of Traditional African Education, not castle schools."
+      ],
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "Q3",
+      "question": "3. The methods of teaching in the Traditional African Education include participation, imitation, and...\nA. brainstorming.\nB. demonstration.\nC. observation.\nD. role play.",
+      "answer": "C. observation.",
+      "keyPoints": [
+        "Traditional African Education relied primarily on informal, practical methods: observation, imitation, and participation.",
+        "Children observed elders and skilled artisans, imitated their actions, and participated directly in community tasks."
+      ],
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "Q4",
+      "question": "11. Which educational ordinance instituted a system of Payment by...\nA. 1852\nB. 1882\nC. 1887\nD. 1909",
+      "answer": "B. 1882",
+      "keyPoints": [
+        "Note: The end of the question stem is cut off in the source after 'Payment by'.",
+        "The 1882 Education Ordinance introduced the system of grants-in-aid based on school attendance and examination performance (commonly known as 'Payment by Results')."
+      ],
+      "pages": [
+        3
+      ]
+    },
+    {
+      "id": "Q5",
+      "question": "12. In African Traditional Education, playing oware and draught games entail...\nA. intellectual training.\nB. physical training.\nC. political training.\nD. vocational training.",
+      "answer": "A. intellectual training.",
+      "keyPoints": [
+        "Traditional board games like oware and draughts cultivate counting, strategic planning, memory, and logical reasoning.",
+        "These mental skills fall under intellectual training in African Traditional Education."
+      ],
+      "pages": [
+        3
+      ]
+    },
+    {
+      "id": "Q6",
+      "question": "13. One of the key provisions of the 1961 Education Act was to...\nA. increase enrolment in school for all children of school-going age.\nB. improve upon discipline in schools for all Ghanaians.\nC. make basic education compulsory and fee-free for all children of school-going age.\nD. provide enough teaching and learning materials for effective teaching in schools.",
+      "answer": "C. make basic education compulsory and fee-free for all children of school-going age.",
+      "keyPoints": [
+        "The Education Act of 1961 (Act 87) established fee-free and compulsory primary and middle (basic) education for all children of school-going age in Ghana."
+      ],
+      "pages": [
+        3
+      ]
+    },
+    {
+      "id": "Q7",
+      "question": "14. The type of school community relations where the school and the community exist as separate entities and have different functions is known as the...\nA. cooperative system of relationship.\nB. interpretation system of relationship.\nC. closed system of relationship.\nD. open-closed system of relationship.",
+      "answer": "C. closed system of relationship.",
+      "keyPoints": [
+        "In a closed system of school-community relations, the school and the community operate independently as separate entities with minimal interaction or shared governance."
+      ],
+      "pages": [
+        3
+      ]
+    },
+    {
+      "id": "Q8",
+      "question": "15. Knowledge of educational philosophy guides educational planners to decide on all the following EXCEPT...\nA. the type of product that will emerge out of the educational system.\nB. the type of teaching approach to use.\nC. the type of teachers who should enjoy some privileges.\nD. what should constitute educational aims of a country.",
+      "answer": "C. the type of teachers who should enjoy some privileges.",
+      "keyPoints": [
+        "Educational philosophy informs the aims of education, curriculum and instructional approaches, and the desired attributes of learners/graduates.",
+        "Determining special privileges for particular teachers is an administrative or welfare issue rather than a function of educational philosophy."
+      ],
+      "pages": [
+        3
+      ]
+    },
+    {
+      "id": "Q9",
+      "question": "16. Which of the following is NOT one of the pillars of the National Teacher Education Curriculum Framework (NTECF) in the Four-Year Bachelor of Education Programme?\nA. Numeracy and literacy knowledge\nB. Pedagogic knowledge\nC. Subject and curriculum knowledge\nD. Supported teaching in schools",
+      "answer": "A. Numeracy and literacy knowledge",
+      "keyPoints": [
+        "The four official pillars of the NTECF in Ghana's 4-Year B.Ed. programme are Subject and Curriculum Knowledge, Pedagogic Knowledge, Literacy Studies (Ghanaian Languages and English), and Supported Teaching in School (STS).",
+        "'Numeracy and literacy knowledge' is not listed as one of the four NTECF pillars."
+      ],
+      "pages": [
+        3
+      ]
+    }
+  ]
+}

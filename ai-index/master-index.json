@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "totalPdfs": 670,
+  "totalPdfs": 671,
   "ocrCompleted": 21,
-  "solvedPdfs": 0,
+  "solvedPdfs": 4,
   "papers": [
     {
       "sha": "4a2be2594d271696ed1df7504b66305ee22e9636",
@@ -94,11 +94,33 @@
       "semester": "Semester 1",
       "course": "FOUNDATIONS",
       "year": "2023",
+      "pageCount": 5,
       "hasOcr": true,
-      "hasAnswers": false,
-      "answerUrl": "",
-      "questionCount": 0,
-      "questionsPreview": []
+      "hasAnswers": true,
+      "answerUrl": "/ai-answers/940f23e4f02e9fb49a63052d1b64d3d0dd802d9d.json",
+      "questionCount": 9,
+      "questionsPreview": [
+        {
+          "id": "Q1",
+          "snippet": "1. Sammy is a banker. He thinks that anyone at all can be a teacher and that the teaching profession has a lot of untrained personnel. How do you describe Sammy’s misconception about the teaching prof"
+        },
+        {
+          "id": "Q2",
+          "snippet": "2. All the following are reasons for establishing castle schools by the Europeans EXCEPT\nA. educate children they had with local women.\nB. spread Christianity to the people.\nC. train people as clerk t"
+        },
+        {
+          "id": "Q3",
+          "snippet": "3. The methods of teaching in the Traditional African Education include participation, imitation, and...\nA. brainstorming.\nB. demonstration.\nC. observation.\nD. role play."
+        },
+        {
+          "id": "Q4",
+          "snippet": "11. Which educational ordinance instituted a system of Payment by...\nA. 1852\nB. 1882\nC. 1887\nD. 1909"
+        },
+        {
+          "id": "Q5",
+          "snippet": "12. In African Traditional Education, playing oware and draught games entail...\nA. intellectual training.\nB. physical training.\nC. political training.\nD. vocational training."
+        }
+      ]
     },
     {
       "sha": "17dd476d31eef24d3df103c458d95091237281c4",
@@ -110,9 +132,10 @@
       "semester": "Semester 1",
       "course": "FRENCH LANGUAGE USAGE",
       "year": "2023",
+      "pageCount": 7,
       "hasOcr": true,
-      "hasAnswers": false,
-      "answerUrl": "",
+      "hasAnswers": true,
+      "answerUrl": "/ai-answers/17dd476d31eef24d3df103c458d95091237281c4.json",
       "questionCount": 0,
       "questionsPreview": []
     },
@@ -126,9 +149,10 @@
       "semester": "Semester 1",
       "course": "INCLUSIVE SCHOOL BASE ENQUIRY",
       "year": "2023",
+      "pageCount": 5,
       "hasOcr": true,
-      "hasAnswers": false,
-      "answerUrl": "",
+      "hasAnswers": true,
+      "answerUrl": "/ai-answers/3c704d9646c8f994520433dd997d7d0635b3e884.json",
       "questionCount": 0,
       "questionsPreview": []
     },
@@ -142,9 +166,10 @@
       "semester": "Semester 1",
       "course": "INTODUCTION TO INTEGRATED SCIENCE I",
       "year": "2023",
+      "pageCount": 7,
       "hasOcr": true,
-      "hasAnswers": false,
-      "answerUrl": "",
+      "hasAnswers": true,
+      "answerUrl": "/ai-answers/17dd476d31eef24d3df103c458d95091237281c4.json",
       "questionCount": 0,
       "questionsPreview": []
     },
@@ -2590,6 +2615,22 @@
       "semester": "Semester 1",
       "course": "R.ME",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "192fb0da7b0f3720db83efaf13d029df90d19d58",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/201 Differentiated Planning For Upper Primary TEUP 201.pdf",
+      "name": "201 Differentiated Planning For Upper Primary TEUP 201.pdf",
+      "title": "201 Differentiated Planning For Upper Primary TEUP 201",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "201 Differentiated Planning For Upper Primary TEUP 201",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
