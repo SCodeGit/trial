@@ -49,10 +49,19 @@ function allowedOrigin(req) {
 
   const configuredOrigin = process.env.CMS_SITE_ORIGIN;
   const forwardedHost = req.headers["x-forwarded-host"] || req.headers.host;
-  const expectedOrigin = configuredOrigin
-    ? new URL(configuredOrigin).origin
-    : `${req.headers["x-forwarded-proto"] || "https"}://${forwardedHost}`;
-  if (actualOrigin !== expectedOrigin) {
+  const expectedOrigins = new Set();
+  if (configuredOrigin) expectedOrigins.add(new URL(configuredOrigin).origin);
+  if (forwardedHost) {
+    const forwardedProtocol = String(req.headers["x-forwarded-proto"] || "https")
+      .split(",")[0]
+      .trim();
+    try {
+      expectedOrigins.add(new URL(`${forwardedProtocol}://${forwardedHost}`).origin);
+    } catch {
+      // Ignore malformed forwarded host data; the configured origin may still be valid.
+    }
+  }
+  if (!expectedOrigins.has(actualOrigin)) {
     throw fail("This request must come from the past-questions website.", 403);
   }
 }

@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const path = require("node:path");
-const { cacheFile, parseGitTree } = require("../scripts/index-pdfs");
+const { cacheFile, mapWithConcurrency, parseGitTree } = require("../scripts/index-pdfs");
 
 test("parses tracked PDFs and excludes cache paths and non-PDF files", () => {
   const pdfSha = "a".repeat(40);
@@ -28,4 +28,19 @@ test("keys cache files by Git blob SHA", () => {
 
 test("rejects malformed Git blob SHAs", () => {
   assert.throws(() => cacheFile("repo", "not-a-sha"), /valid Git blob SHA/);
+});
+
+test("runs page scans concurrently while retaining document order", async () => {
+  let activeScans = 0;
+  let maxActiveScans = 0;
+  const results = await mapWithConcurrency([1, 2, 3, 4], 2, async (page) => {
+    activeScans += 1;
+    maxActiveScans = Math.max(maxActiveScans, activeScans);
+    await new Promise((resolve) => setTimeout(resolve, page === 1 ? 10 : 1));
+    activeScans -= 1;
+    return `page-${page}`;
+  });
+
+  assert.equal(maxActiveScans, 2);
+  assert.deepEqual(results, ["page-1", "page-2", "page-3", "page-4"]);
 });

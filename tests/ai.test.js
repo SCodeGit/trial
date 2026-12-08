@@ -156,6 +156,27 @@ test("explains when a PDF has not been indexed yet", async () => {
   assert.match(JSON.parse(response.body).error, /has not been indexed yet/);
 });
 
+test("allows the request host alias but rejects unrelated origins", async () => {
+  global.fetch = async () => ({ ok: false, status: 404 });
+  const aliasRequest = request("198.51.100.14");
+  aliasRequest.headers.origin = "https://deployment.example";
+  aliasRequest.headers["x-forwarded-host"] = "deployment.example";
+  const aliasResponse = makeResponse();
+
+  await aiHandler(aliasRequest, aliasResponse);
+
+  assert.equal(aliasResponse.statusCode, 409);
+
+  const unrelatedRequest = request("198.51.100.15");
+  unrelatedRequest.headers.origin = "https://unrelated.example";
+  unrelatedRequest.headers["x-forwarded-host"] = "deployment.example";
+  const unrelatedResponse = makeResponse();
+
+  await aiHandler(unrelatedRequest, unrelatedResponse);
+
+  assert.equal(unrelatedResponse.statusCode, 403);
+});
+
 test("solve mode returns structured questions and answers from every cached page", async () => {
   globalThis.__scodeAiCooldown.clear();
   let providerRequest;

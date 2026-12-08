@@ -1,6 +1,6 @@
 "use strict";
 
-const { execFileSync } = require("node:child_process");
+const { execFile, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -10,6 +10,7 @@ const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const MAX_PAGES = 200;
 const MAX_PAGE_TEXT_CHARS = 12000;
 const MAX_DOCUMENT_TEXT_CHARS = 250000;
+const OCR_PAGE_CONCURRENCY = 2;
 const EXCLUDED_DIRECTORIES = new Set([CACHE_DIRECTORY, ".github", "node_modules"]);
 
 function parseGitTree(output) {
@@ -62,6 +63,51 @@ function commandOutput(command, args, options) {
   }
 }
 
+function commandOutputAsync(command, args, options) {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, {
+      encoding: "utf8",
+      maxBuffer: 8 * 1024 * 1024,
+      timeout: 90000,
+      ...options
+    }, (error, stdout, stderr) => {
+      if (error) {
+        const detail = stderr ? String(stderr).trim() : error.message;
+        reject(new Error(`${command} failed: ${detail}`));
+        return;
+      }
+      resolve(stdout);
+    });
+  });
+}
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error("Concurrency must be a positive integer.");
+  }
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  let failed = false;
+  let failure;
+  async function worker() {
+    while (!failed) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      try {
+        results[index] = await mapper(items[index], index);
+      } catch (error) {
+        failed = true;
+        failure = error;
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, () => worker())
+  );
+  if (failed) throw failure;
+  return results;
+}
+
 function pdfPageCount(pdfPath) {
   const output = commandOutput("pdfinfo", [pdfPath], { timeout: 15000 });
   const match = output.match(/^Pages:\s+(\d+)\s*$/m);
@@ -73,9 +119,9 @@ function pdfPageCount(pdfPath) {
   return count;
 }
 
-function ocrPage(pdfPath, pageNumber, tempDirectory) {
+async function ocrPage(pdfPath, pageNumber, tempDirectory) {
   const prefix = path.join(tempDirectory, `page-${pageNumber}`);
-  commandOutput("pdftoppm", [
+  await commandOutputAsync("pdftoppm", [
     "-f", String(pageNumber),
     "-l", String(pageNumber),
     "-singlefile",
@@ -84,7 +130,7 @@ function ocrPage(pdfPath, pageNumber, tempDirectory) {
     pdfPath,
     prefix
   ]);
-  return normalizeText(commandOutput("tesseract", [
+  return normalizeText(await commandOutputAsync("tesseract", [
     `${prefix}.png`,
     "stdout",
     "-l",
@@ -92,7 +138,7 @@ function ocrPage(pdfPath, pageNumber, tempDirectory) {
   ]));
 }
 
-function extractPages(pdfPath) {
+async function extractPages(pdfPath) {
   const pageCount = pdfPageCount(pdfPath);
   const extracted = commandOutput("pdftotext", ["-layout", pdfPath, "-"]);
   const textPages = extracted.split("\f");
@@ -102,14 +148,24 @@ function extractPages(pdfPath) {
   const pages = [];
   let usedChars = 0;
   try {
-    for (let index = 0; index < pageCount; index += 1) {
-      let text = normalizeText(textPages[index]);
-      if (text.length < 40) text = ocrPage(pdfPath, index + 1, tempDirectory);
-      const remaining = MAX_DOCUMENT_TEXT_CHARS - usedChars;
-      text = text.slice(0, Math.min(MAX_PAGE_TEXT_CHARS, remaining));
-      if (text) {
-        pages.push({ page: index + 1, text });
-        usedChars += text.length;
+    for (let start = 0; start < pageCount; start += OCR_PAGE_CONCURRENCY) {
+      const indexes = Array.from(
+        { length: Math.min(OCR_PAGE_CONCURRENCY, pageCount - start) },
+        (_, offset) => start + offset
+      );
+      const batch = await mapWithConcurrency(indexes, OCR_PAGE_CONCURRENCY, async (index) => {
+        let text = normalizeText(textPages[index]);
+        if (text.length < 40) text = await ocrPage(pdfPath, index + 1, tempDirectory);
+        return { page: index + 1, text };
+      });
+      for (const page of batch) {
+        const remaining = MAX_DOCUMENT_TEXT_CHARS - usedChars;
+        const text = page.text.slice(0, Math.min(MAX_PAGE_TEXT_CHARS, remaining));
+        if (text) {
+          pages.push({ page: page.page, text });
+          usedChars += text.length;
+        }
+        if (usedChars >= MAX_DOCUMENT_TEXT_CHARS) break;
       }
       if (usedChars >= MAX_DOCUMENT_TEXT_CHARS) break;
     }
@@ -120,7 +176,7 @@ function extractPages(pdfPath) {
   return { pages, pageCount };
 }
 
-function indexBatch(root, limit) {
+async function indexBatch(root, limit) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("The batch limit must be between 1 and 100 PDFs.");
   }
@@ -145,7 +201,7 @@ function indexBatch(root, limit) {
 
     let indexedDocument;
     try {
-      indexedDocument = extractPages(pdfPath);
+      indexedDocument = await extractPages(pdfPath);
     } catch (error) {
       console.error(`Could not index ${pdf.path}: ${error.message}`);
       failed += 1;
@@ -175,7 +231,10 @@ if (require.main === module) {
   const root = path.resolve(__dirname, "..");
   const limitArgument = process.argv[2] || "20";
   if (!/^\d+$/.test(limitArgument)) throw new Error("Usage: node scripts/index-pdfs.js [limit]");
-  indexBatch(root, Number(limitArgument));
+  indexBatch(root, Number(limitArgument)).catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }
 
-module.exports = { cacheFile, parseGitTree };
+module.exports = { cacheFile, mapWithConcurrency, parseGitTree };
