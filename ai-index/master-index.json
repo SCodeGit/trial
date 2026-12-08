@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 667,
+  "totalPdfs": 668,
   "ocrCompleted": 21,
   "solvedPdfs": 0,
   "papers": [
@@ -3006,6 +3006,22 @@
       "semester": "Semester 1",
       "course": "UGTE UP Ghanaian identity, culture and Arts",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "8ac7630fd1237f0d00448a3b87931b7ff5cd1018",
+      "path": "university of Ghana(UG)/level 200/sem 1/Primary Education/2026 Ghanaian Identity, Culture And Arts UGTE201.pdf",
+      "name": "2026 Ghanaian Identity, Culture And Arts UGTE201.pdf",
+      "title": "Ghanaian Identity, Culture And Arts UGTE201",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Ghanaian Identity, Culture And Arts UGTE201",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
