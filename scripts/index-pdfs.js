@@ -67,6 +67,54 @@ function writeCacheManifest(root, pdfs) {
   return manifestPath;
 }
 
+function failureKey(failure) {
+  return `${failure.sha}\0${failure.path}`;
+}
+
+function readFailureLog(root) {
+  const failurePath = path.join(root, CACHE_DIRECTORY, "failures.json");
+  if (!fs.existsSync(failurePath)) return new Map();
+  let log;
+  try {
+    log = JSON.parse(fs.readFileSync(failurePath, "utf8"));
+  } catch (error) {
+    throw new Error(`Could not read OCR failure log: ${error.message}`);
+  }
+  if (!log || log.version !== 1 || !Array.isArray(log.failures)) {
+    throw new Error("The OCR failure log has an invalid format.");
+  }
+  const failures = new Map();
+  for (const failure of log.failures) {
+    if (!failure || !/^[a-f0-9]{40}$/.test(failure.sha) ||
+        typeof failure.path !== "string" || !failure.path ||
+        typeof failure.name !== "string" || !failure.name ||
+        !Number.isInteger(failure.attempts) || failure.attempts < 1 ||
+        typeof failure.lastAttemptAt !== "string" ||
+        typeof failure.error !== "string" || !failure.error) {
+      throw new Error("The OCR failure log contains an invalid entry.");
+    }
+    failures.set(failureKey(failure), failure);
+  }
+  return failures;
+}
+
+function writeFailureLog(root, failures) {
+  const failurePath = path.join(root, CACHE_DIRECTORY, "failures.json");
+  const contents = `${JSON.stringify({
+    version: 1,
+    failures: [...failures.values()].sort((left, right) =>
+      left.path.localeCompare(right.path, "en")
+    )
+  }, null, 2)}\n`;
+  if (fs.existsSync(failurePath) && fs.readFileSync(failurePath, "utf8") === contents) {
+    return failurePath;
+  }
+  const temporaryPath = `${failurePath}.tmp`;
+  fs.writeFileSync(temporaryPath, contents);
+  fs.renameSync(temporaryPath, failurePath);
+  return failurePath;
+}
+
 function normalizeText(value) {
   return String(value || "").replace(/\x00/g, "").replace(/\x0c/g, "\n").trim();
 }
@@ -206,13 +254,18 @@ async function indexBatch(root, limit) {
   const cacheDirectory = path.join(root, CACHE_DIRECTORY);
   fs.mkdirSync(cacheDirectory, { recursive: true });
   const pdfs = trackedPdfs(root);
+  const failures = readFailureLog(root);
   let indexed = 0;
   let failed = 0;
   let skippedLarge = 0;
 
   for (const pdf of pdfs) {
     const destination = cacheFile(root, pdf.sha);
-    if (fs.existsSync(destination)) continue;
+    const key = failureKey(pdf);
+    if (fs.existsSync(destination)) {
+      failures.delete(key);
+      continue;
+    }
 
     const pdfPath = path.join(root, ...pdf.path.split("/"));
     const size = fs.statSync(pdfPath).size;
@@ -227,6 +280,15 @@ async function indexBatch(root, limit) {
       indexedDocument = await extractPages(pdfPath);
     } catch (error) {
       console.error(`Could not index ${pdf.path}: ${error.message}`);
+      const previous = failures.get(key);
+      failures.set(key, {
+        name: path.posix.basename(pdf.path),
+        path: pdf.path,
+        sha: pdf.sha,
+        attempts: (previous ? previous.attempts : 0) + 1,
+        lastAttemptAt: new Date().toISOString(),
+        error: String(error.message || error).slice(0, 2000)
+      });
       failed += 1;
       continue;
     }
@@ -241,13 +303,22 @@ async function indexBatch(root, limit) {
     const temporaryPath = `${destination}.tmp`;
     fs.writeFileSync(temporaryPath, JSON.stringify(payload));
     fs.renameSync(temporaryPath, destination);
+    failures.delete(key);
     indexed += 1;
     console.log(`Indexed ${pdf.path} (${pageCount} pages, ${pdf.sha}).`);
     if (indexed >= limit) break;
   }
 
   writeCacheManifest(root, pdfs);
-  console.log(`Indexed ${indexed} PDF(s); failed ${failed}; skipped ${skippedLarge} oversized PDF(s).`);
+  const trackedFailures = new Map();
+  const trackedKeys = new Set(pdfs.map(failureKey));
+  for (const [key, failure] of failures) {
+    if (trackedKeys.has(key) && !fs.existsSync(cacheFile(root, failure.sha))) {
+      trackedFailures.set(key, failure);
+    }
+  }
+  writeFailureLog(root, trackedFailures);
+  console.log(`Indexed ${indexed} PDF(s); failed ${failed}; skipped ${skippedLarge} oversized PDF(s); ${trackedFailures.size} failure(s) tracked for retry.`);
   return indexed;
 }
 
@@ -261,4 +332,11 @@ if (require.main === module) {
   });
 }
 
-module.exports = { cacheFile, mapWithConcurrency, parseGitTree, writeCacheManifest };
+module.exports = {
+  cacheFile,
+  mapWithConcurrency,
+  parseGitTree,
+  readFailureLog,
+  writeCacheManifest,
+  writeFailureLog
+};

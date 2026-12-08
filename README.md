@@ -45,7 +45,7 @@ npm install
 
 Each PDF has a **Solve with AI** link that opens a mobile-friendly page and generates question-and-answer cards from the cached text. Students can open the original PDF and verify solutions against their course materials.
 
-The GitHub Actions workflow `Index past-question PDFs` processes up to 20 uncached or changed PDFs per run. It extracts selectable text first and runs English Tesseract OCR locally for pages with little extracted text, scanning two pages in parallel while preserving document order. Results are saved under `.ai-cache/` by PDF blob SHA; `.ai-cache/manifest.json` maps each cached entry to its source filename and path. Run the workflow manually from the repository's **Actions** tab to start the first batch.
+The GitHub Actions workflow `Index past-question PDFs` processes up to 20 uncached or changed PDFs per run. It extracts selectable text first and runs English Tesseract OCR locally for pages with little extracted text, scanning two pages in parallel while preserving document order. Results are saved under `.ai-cache/` by PDF blob SHA; `.ai-cache/manifest.json` maps each cached entry to its source filename and path. Failures are recorded in `.ai-cache/failures.json` with their latest error and attempt count, then retried on later workflow runs until successfully cached. Run the workflow manually from the repository's **Actions** tab to start the first batch.
 
 The answer endpoint supports up to ten providers using HTTPS OpenAI-compatible Chat Completions endpoints. Configure each provider in Vercel; never put API keys in HTML or Git:
 

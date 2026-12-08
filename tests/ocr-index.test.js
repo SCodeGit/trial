@@ -9,7 +9,9 @@ const {
   cacheFile,
   mapWithConcurrency,
   parseGitTree,
-  writeCacheManifest
+  readFailureLog,
+  writeCacheManifest,
+  writeFailureLog
 } = require("../scripts/index-pdfs");
 
 test("parses tracked PDFs and excludes cache paths and non-PDF files", () => {
@@ -72,6 +74,28 @@ test("writes source names and paths for cached PDFs to the manifest", () => {
         sha: cachedSha
       }]
     });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("persists OCR failures so later runs can retry them", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "scode-failure-test-"));
+  const failure = {
+    name: "Paper One.pdf",
+    path: "University/Program/Paper One.pdf",
+    sha: "e".repeat(40),
+    attempts: 2,
+    lastAttemptAt: "2026-12-08T06:00:00.000Z",
+    error: "No readable text was extracted from the PDF."
+  };
+  try {
+    fs.mkdirSync(path.join(root, ".ai-cache"), { recursive: true });
+    writeFailureLog(root, new Map([[`${failure.sha}\0${failure.path}`, failure]]));
+    assert.deepEqual([...readFailureLog(root).values()], [failure]);
+
+    writeFailureLog(root, new Map());
+    assert.deepEqual([...readFailureLog(root).values()], []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
