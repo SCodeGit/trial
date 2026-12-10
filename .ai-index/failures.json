@@ -126,6 +126,15 @@
       "attempts": 1,
       "lastAttemptAt": "2026-12-10T05:10:44.299Z",
       "error": "Groq: HTTP 404"
+    },
+    {
+      "name": "2025 introduction of integrated science.pdf",
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2025 introduction of integrated science.pdf",
+      "sha": "9153ee3947537ce1c453d6610a9448abdb0e6fcb",
+      "stage": "solve",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-10T05:12:35.735Z",
+      "error": "Groq: HTTP 404"
     }
   ]
 }
