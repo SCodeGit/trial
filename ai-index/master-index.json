@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 702,
+  "totalPdfs": 704,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -1935,6 +1935,22 @@
       "questionsPreview": []
     },
     {
+      "sha": "8a9bb085d08c537117b89129d3ba60dac975db0c",
+      "path": "university of Ghana(UG)/level 200/sem 1/Geography and History/2026 Differentiated Planning, Learning and Multimedia TEJS 301.pdf",
+      "name": "2026 Differentiated Planning, Learning and Multimedia TEJS 301.pdf",
+      "title": "Differentiated Planning, Learning and Multimedia TEJS 301",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Differentiated Planning, Learning and Multimedia TEJS 301",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
       "sha": "65f983c21dc9002d86911122b86e64b53c4079a4",
       "path": "university of Ghana(UG)/level 200/sem 1/Geography and History/2026 Introduction to The study Of History TEJS 217.pdf",
       "name": "2026 Introduction to The study Of History TEJS 217.pdf",
@@ -1943,6 +1959,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Introduction to The study Of History TEJS 217",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "1d304cc0dd899d41177ac283f0038f3a31906474",
+      "path": "university of Ghana(UG)/level 200/sem 1/Geography and History/2026 Teaching Speaking And Listening For Early Grade TEEG 205.pdf",
+      "name": "2026 Teaching Speaking And Listening For Early Grade TEEG 205.pdf",
+      "title": "Teaching Speaking And Listening For Early Grade TEEG 205",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Teaching Speaking And Listening For Early Grade TEEG 205",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
