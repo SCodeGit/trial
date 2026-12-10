@@ -42,8 +42,8 @@
       "path": "university of Ghana(UG)/level 100/sem 1/all programs/2022 maths.pdf",
       "sha": "6fd6e65a24cb073ad18abf7e5e5cb6d383234752",
       "stage": "solve",
-      "attempts": 1,
-      "lastAttemptAt": "2026-12-08T22:04:43.550Z",
+      "attempts": 2,
+      "lastAttemptAt": "2026-12-10T04:37:40.922Z",
       "error": "Groq: HTTP 404"
     },
     {
