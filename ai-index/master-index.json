@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 699,
+  "totalPdfs": 700,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -2552,6 +2552,22 @@
       "semester": "Semester 1",
       "course": "Semantics of English TEJS 213",
       "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "90a55c78f266117e7e59d9d819c26e876b32e309",
+      "path": "university of Ghana(UG)/level 200/sem 1/Language/Phonetic And Phonology Of The Ghanaian  Lan .(Twi).pdf",
+      "name": "Phonetic And Phonology Of The Ghanaian  Lan .(Twi).pdf",
+      "title": "Phonetic And Phonology Of The Ghanaian Lan .(Twi)",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Phonetic And Phonology Of The Ghanaian Lan .(Twi)",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
