@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 704,
+  "totalPdfs": 705,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -1959,6 +1959,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Introduction to The study Of History TEJS 217",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "985fbcdcdf17a7532dd6997d8472beb0b2479e3e",
+      "path": "university of Ghana(UG)/level 200/sem 1/Geography and History/2026 Political History And British Colonial Rule .TEJS 219.pdf",
+      "name": "2026 Political History And British Colonial Rule .TEJS 219.pdf",
+      "title": "Political History And British Colonial Rule .TEJS 219",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Political History And British Colonial Rule .TEJS 219",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
