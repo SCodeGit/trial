@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 717,
+  "totalPdfs": 718,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -3175,6 +3175,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Intro to Religious And Moral Education TEJS 225",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "98aaba4f4f798a4093462f9cc4f6b9d5a978b19b",
+      "path": "university of Ghana(UG)/level 200/sem 1/Music and RME/2026 Introduction to Christianity in Ghana TEJS227.pdf",
+      "name": "2026 Introduction to Christianity in Ghana TEJS227.pdf",
+      "title": "Introduction to Christianity in Ghana TEJS227",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Introduction to Christianity in Ghana TEJS227",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
