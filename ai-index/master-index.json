@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 705,
+  "totalPdfs": 706,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -2824,6 +2824,22 @@
       "semester": "Semester 1",
       "course": "THEORIES OF MATHEMATICS JHS",
       "year": "2023",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "8775f860636bcceee150484d4dea3493403eebaa",
+      "path": "university of Ghana(UG)/level 200/sem 1/Maths and ICT/2026 Theories of Teaching and Learning JHS Mathematics TEJS243.pdf",
+      "name": "2026 Theories of Teaching and Learning JHS Mathematics TEJS243.pdf",
+      "title": "Theories of Teaching and Learning JHS Mathematics TEJS243",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Theories of Teaching and Learning JHS Mathematics TEJS243",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
