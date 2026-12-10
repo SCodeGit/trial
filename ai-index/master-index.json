@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 698,
+  "totalPdfs": 699,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -2503,6 +2503,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Differentiated Planning, Learning and Multimedia TEJS 301",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "512d4da13f0fb044415e37f84676ec582d889253",
+      "path": "university of Ghana(UG)/level 200/sem 1/Language/2026 Phonetic And Phonology Of The Ghanaian Lan (EWE).pdf",
+      "name": "2026 Phonetic And Phonology Of The Ghanaian Lan (EWE).pdf",
+      "title": "Phonetic And Phonology Of The Ghanaian Lan (EWE)",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Phonetic And Phonology Of The Ghanaian Lan (EWE)",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
