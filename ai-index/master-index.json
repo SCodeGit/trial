@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 709,
+  "totalPdfs": 710,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -2855,6 +2855,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Education and Instructional Technology Assessment TEJS 205",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "2f2b558b21dc9b259c8c4ce44f75e9aaea7d3334",
+      "path": "university of Ghana(UG)/level 200/sem 1/Maths and ICT/2026 Learning Teaching And Applying Further Algebra TEJS 245.pdf",
+      "name": "2026 Learning Teaching And Applying Further Algebra TEJS 245.pdf",
+      "title": "Learning Teaching And Applying Further Algebra TEJS 245",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Learning Teaching And Applying Further Algebra TEJS 245",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
