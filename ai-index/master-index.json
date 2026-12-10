@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 719,
+  "totalPdfs": 720,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -3207,6 +3207,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Introduction to Christianity in Ghana TEJS227",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "1d304cc0dd899d41177ac283f0038f3a31906474",
+      "path": "university of Ghana(UG)/level 200/sem 1/Music and RME/2026 Teaching Speaking And Listening For Early Grade TEEG 205.pdf",
+      "name": "2026 Teaching Speaking And Listening For Early Grade TEEG 205.pdf",
+      "title": "Teaching Speaking And Listening For Early Grade TEEG 205",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Teaching Speaking And Listening For Early Grade TEEG 205",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
