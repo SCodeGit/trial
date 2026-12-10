@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 691,
+  "totalPdfs": 692,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -2472,6 +2472,22 @@
       "semester": "Semester 1",
       "course": "phonetic and phonology of the Ghanaian language",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "af311db0c364d18b0432d4eae48c123eada01fd7",
+      "path": "university of Ghana(UG)/level 200/sem 1/Language/2026 Semantics of English TEJS 213.pdf",
+      "name": "2026 Semantics of English TEJS 213.pdf",
+      "title": "Semantics of English TEJS 213",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Semantics of English TEJS 213",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
