@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 711,
+  "totalPdfs": 712,
   "ocrCompleted": 33,
   "solvedPdfs": 7,
   "papers": [
@@ -1959,6 +1959,22 @@
       "level": "Level 200",
       "semester": "Semester 1",
       "course": "Differentiated Planning, Learning and Multimedia TEJS 301",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "1e8af63f6662889024659fc2bb9e8544234e4e1a",
+      "path": "university of Ghana(UG)/level 200/sem 1/Geography and History/2026 Fundamentals of Human Geography TEJS 223.pdf",
+      "name": "2026 Fundamentals of Human Geography TEJS 223.pdf",
+      "title": "Fundamentals of Human Geography TEJS 223",
+      "university": "university of Ghana(UG)",
+      "level": "Level 200",
+      "semester": "Semester 1",
+      "course": "Fundamentals of Human Geography TEJS 223",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
