@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 741,
+  "totalPdfs": 742,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8135,6 +8135,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Comprehension and Summary of A Ghanaian Language (Twi) TEJS 309",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "c3b6182a42d297f110b295637d1d31d89c35d1fa",
+      "path": "university of Ghana(UG)/level 300/sem 1/LANGUAGE/2026 Sociolinguistics TEJS 313.pdf",
+      "name": "2026 Sociolinguistics TEJS 313.pdf",
+      "title": "Sociolinguistics TEJS 313",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Sociolinguistics TEJS 313",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
