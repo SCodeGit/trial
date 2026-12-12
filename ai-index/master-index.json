@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 743,
+  "totalPdfs": 744,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7592,6 +7592,22 @@
       "semester": "Semester 1",
       "course": "Economic History of Ghana; From Pre Colonial Times to The End of Colonial Period TEJS 331",
       "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "2a948b4d031a5f7fff68b61ea12ddb4e9818a567",
+      "path": "university of Ghana(UG)/level 300/sem 1/GEOGRAPHY AND HISTORY/Weather and Climate,TEJS  333.pdf",
+      "name": "Weather and Climate,TEJS  333.pdf",
+      "title": "Weather and Climate,TEJS 333",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Weather and Climate,TEJS 333",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
