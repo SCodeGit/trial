@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 722,
+  "totalPdfs": 723,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7992,6 +7992,22 @@
       "semester": "Semester 1",
       "course": "TEJS 305 DATABASE SYSTEMS",
       "year": "2024",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "1d94217e87e3d86219b03eea5f6399d3bbdd7fb2",
+      "path": "university of Ghana(UG)/level 300/sem 1/MATHS AND ICT/2026 Database System & Software Development TEJS 305.pdf",
+      "name": "2026 Database System & Software Development TEJS 305.pdf",
+      "title": "Database System & Software Development TEJS 305",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Database System & Software Development TEJS 305",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
