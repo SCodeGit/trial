@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 730,
+  "totalPdfs": 731,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7047,6 +7047,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Child Health, Safety and Security TEEG 301",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "b3a69ed63a08fecac4e043751295520589374223",
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 Introduction to Early Grade Science III TEEG 311.pdf",
+      "name": "2026 Introduction to Early Grade Science III TEEG 311.pdf",
+      "title": "Introduction to Early Grade Science III TEEG 311",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Introduction to Early Grade Science III TEEG 311",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
