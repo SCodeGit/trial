@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 731,
+  "totalPdfs": 732,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7111,6 +7111,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Written Literature Of A Ghanaian Language (EWE) TEEG 307",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "84ca81c26def5f22c8f4ae39c60fe0c1ba631999",
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/children's literature TEEG -TEUP  semester 1.  2026 (1).pdf",
+      "name": "children's literature TEEG -TEUP  semester 1.  2026 (1).pdf",
+      "title": "children's literature TEEG TEUP . (1)",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "children's literature TEEG TEUP . (1)",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
