@@ -69,8 +69,8 @@
       "path": "university of Ghana(UG)/level 100/sem 1/all programs/2024 inclusive school base enquiry.pdf",
       "sha": "d3f5a12faa99758192ecc4ed3fc22c9249232e86",
       "stage": "ocr",
-      "attempts": 2,
-      "lastAttemptAt": "2026-12-10T04:43:24.114Z",
+      "attempts": 3,
+      "lastAttemptAt": "2026-12-12T20:10:27.051Z",
       "error": "pdfinfo failed: Syntax Warning: May not be a PDF file (continuing anyway)\nSyntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't read xref table"
     },
     {
@@ -78,8 +78,8 @@
       "path": "university of Ghana(UG)/level 100/sem 1/all programs/2024 TEEG 101 foundation.pdf",
       "sha": "0de9803c2fefc65ee19ccc75b5731381e7b2eb30",
       "stage": "solve",
-      "attempts": 2,
-      "lastAttemptAt": "2026-12-10T04:44:09.519Z",
+      "attempts": 3,
+      "lastAttemptAt": "2026-12-12T20:11:28.309Z",
       "error": "Groq: HTTP 404"
     },
     {
