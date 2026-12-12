@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 720,
+  "totalPdfs": 721,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7160,6 +7160,22 @@
       "semester": "Semester 1",
       "course": "GUIDANCE AND COUNSELLING FOR EARLY GRADE AND JHS",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "6af20fde380c991df8cb34c0353cda262dcbf587",
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2026 curriculum for upper primary semester 1. TEUP 307.pdf",
+      "name": "2026 curriculum for upper primary semester 1. TEUP 307.pdf",
+      "title": "curriculum for upper primary . TEUP 307",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "curriculum for upper primary . TEUP 307",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
