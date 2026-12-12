@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 726,
+  "totalPdfs": 727,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7032,6 +7032,22 @@
       "semester": "Semester 1",
       "course": "TEEG SCIENCE",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "62e2400bbe91c0805e4267a9d25d682693083871",
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 Teaching And Assessing Early Grade Numeracy TEEG 309.pdf",
+      "name": "2026 Teaching And Assessing Early Grade Numeracy TEEG 309.pdf",
+      "title": "Teaching And Assessing Early Grade Numeracy TEEG 309",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Teaching And Assessing Early Grade Numeracy TEEG 309",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
