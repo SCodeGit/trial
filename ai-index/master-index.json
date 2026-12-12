@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 727,
+  "totalPdfs": 728,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7047,6 +7047,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Teaching And Assessing Early Grade Numeracy TEEG 309",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "98b6ad85598ca0e46e660dada0aefb9917bae379",
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 Written Literature Of A Ghanaian Language (Dangme) TEEG 307.pdf",
+      "name": "2026 Written Literature Of A Ghanaian Language (Dangme) TEEG 307.pdf",
+      "title": "Written Literature Of A Ghanaian Language (Dangme) TEEG 307",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Written Literature Of A Ghanaian Language (Dangme) TEEG 307",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
