@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 740,
+  "totalPdfs": 741,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8119,6 +8119,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Comprehension And Summary Of A Ghanaian Language (Fante) TEJS 309",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "5297ed0cdd37e26e86d8e13ee64136355665354d",
+      "path": "university of Ghana(UG)/level 300/sem 1/LANGUAGE/2026 Comprehension and Summary of A Ghanaian Language (Twi) TEJS 309.pdf",
+      "name": "2026 Comprehension and Summary of A Ghanaian Language (Twi) TEJS 309.pdf",
+      "title": "Comprehension and Summary of A Ghanaian Language (Twi) TEJS 309",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Comprehension and Summary of A Ghanaian Language (Twi) TEJS 309",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
