@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 736,
+  "totalPdfs": 737,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8040,6 +8040,22 @@
       "semester": "Semester 1",
       "course": "sociolinguistics",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "b13564c0e4a61583bb96862f7e28b8e9091df4ea",
+      "path": "university of Ghana(UG)/level 300/sem 1/LANGUAGE/2026  Comprehension And Summary Of A Ghanaian Language (Dangme) TEJS 309.pdf",
+      "name": "2026  Comprehension And Summary Of A Ghanaian Language (Dangme) TEJS 309.pdf",
+      "title": "Comprehension And Summary Of A Ghanaian Language (Dangme) TEJS 309",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Comprehension And Summary Of A Ghanaian Language (Dangme) TEJS 309",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
