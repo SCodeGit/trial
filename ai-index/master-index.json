@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 729,
+  "totalPdfs": 730,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7032,6 +7032,22 @@
       "semester": "Semester 1",
       "course": "TEEG SCIENCE",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "b4dcdcdf7c897f3f1f6422637fae4eac89cc61d7",
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 Child Health, Safety and Security TEEG 301.pdf",
+      "name": "2026 Child Health, Safety and Security TEEG 301.pdf",
+      "title": "Child Health, Safety and Security TEEG 301",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Child Health, Safety and Security TEEG 301",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
