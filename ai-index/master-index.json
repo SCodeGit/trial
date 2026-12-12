@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 724,
+  "totalPdfs": 725,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7912,6 +7912,22 @@
       "semester": "Semester 1",
       "course": "sociolinguistics",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "7f576787356f0c82d2413112c14c681921046b20",
+      "path": "university of Ghana(UG)/level 300/sem 1/MATHS AND ICT/1026 Teaching And Assessing Junior High School Mathematics TEJS 321.pdf",
+      "name": "1026 Teaching And Assessing Junior High School Mathematics TEJS 321.pdf",
+      "title": "1026 Teaching And Assessing Junior High School Mathematics TEJS 321",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "1026 Teaching And Assessing Junior High School Mathematics TEJS 321",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
