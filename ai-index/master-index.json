@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 725,
+  "totalPdfs": 726,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8023,6 +8023,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Database System & Software Development TEJS 305",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "5a08e913b298cb9b2f7c47546661f2812ffa2386",
+      "path": "university of Ghana(UG)/level 300/sem 1/MATHS AND ICT/2026 Learning, Teaching And Applying Calculus.pdf",
+      "name": "2026 Learning, Teaching And Applying Calculus.pdf",
+      "title": "Learning, Teaching And Applying Calculus",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Learning, Teaching And Applying Calculus",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
