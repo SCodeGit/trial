@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 745,
+  "totalPdfs": 746,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7607,6 +7607,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Economic History of Ghana; From Pre Colonial Times to The End of Colonial Period TEJS 331",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "d30b2fdb8b21ee30b0ed0ebbf0e8d895a61e97d2",
+      "path": "university of Ghana(UG)/level 300/sem 1/GEOGRAPHY AND HISTORY/2026 Regional Geography Of Africa TEJS 335.pdf",
+      "name": "2026 Regional Geography Of Africa TEJS 335.pdf",
+      "title": "Regional Geography Of Africa TEJS 335",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Regional Geography Of Africa TEJS 335",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
