@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 738,
+  "totalPdfs": 740,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8079,6 +8079,22 @@
       "questionsPreview": []
     },
     {
+      "sha": "2c46d3774d67ab4d31f6bb144304f5e07fd23e66",
+      "path": "university of Ghana(UG)/level 300/sem 1/LANGUAGE/2026 Advanced Grammar (Composition) For Ghanaian Language (Fante) TEJS 311.pdf",
+      "name": "2026 Advanced Grammar (Composition) For Ghanaian Language (Fante) TEJS 311.pdf",
+      "title": "Advanced Grammar (Composition) For Ghanaian Language (Fante) TEJS 311",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Advanced Grammar (Composition) For Ghanaian Language (Fante) TEJS 311",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
       "sha": "f0174e42a3b0e9734000fc6916378dc364947434",
       "path": "university of Ghana(UG)/level 300/sem 1/LANGUAGE/2026 Comprehension And Summary Of A Ghanaian Language (EWE) TEJS 309.pdf",
       "name": "2026 Comprehension And Summary Of A Ghanaian Language (EWE) TEJS 309.pdf",
@@ -8087,6 +8103,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Comprehension And Summary Of A Ghanaian Language (EWE) TEJS 309",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "95da54ef82681aa04c30e48d632da73afdf611c9",
+      "path": "university of Ghana(UG)/level 300/sem 1/LANGUAGE/2026 Comprehension And Summary Of A Ghanaian Language (Fante) TEJS 309.pdf",
+      "name": "2026 Comprehension And Summary Of A Ghanaian Language (Fante) TEJS 309.pdf",
+      "title": "Comprehension And Summary Of A Ghanaian Language (Fante) TEJS 309",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Comprehension And Summary Of A Ghanaian Language (Fante) TEJS 309",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
