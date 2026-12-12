@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 723,
+  "totalPdfs": 724,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8007,6 +8007,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Database System & Software Development TEJS 305",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "115bcc0122f56b41627c31cda2384828612baee6",
+      "path": "university of Ghana(UG)/level 300/sem 1/MATHS AND ICT/2026 Web And Mobile Development In Education TEJS  307.pdf",
+      "name": "2026 Web And Mobile Development In Education TEJS  307.pdf",
+      "title": "Web And Mobile Development In Education TEJS 307",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Web And Mobile Development In Education TEJS 307",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
