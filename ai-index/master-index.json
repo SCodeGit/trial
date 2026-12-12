@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 747,
+  "totalPdfs": 748,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -9176,6 +9176,22 @@
       "semester": "Semester 1",
       "course": "Principals And Methods Of Teaching Visual Arts TEJS 393",
       "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "89c2d07dff412963a0422fcc92ea05a48eeb854f",
+      "path": "university of Ghana(UG)/level 300/sem 1/TVET/Introduction to Graphic design, TEJS 389.pdf",
+      "name": "Introduction to Graphic design, TEJS 389.pdf",
+      "title": "Introduction to Graphic design, TEJS 389",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Introduction to Graphic design, TEJS 389",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
