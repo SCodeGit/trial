@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 737,
+  "totalPdfs": 738,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8087,6 +8087,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Comprehension And Summary Of A Ghanaian Language (EWE) TEJS 309",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "2f0d69cb759f89dc704f2cc9c2c1c138bdffd3a5",
+      "path": "university of Ghana(UG)/level 300/sem 1/LANGUAGE/2026 Stylistics TEJS 315.pdf",
+      "name": "2026 Stylistics TEJS 315.pdf",
+      "title": "Stylistics TEJS 315",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Stylistics TEJS 315",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
