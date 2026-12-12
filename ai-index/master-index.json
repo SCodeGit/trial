@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 749,
+  "totalPdfs": 750,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -9191,6 +9191,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Processes And Procedures In Clothing and Textiles TEJS 361",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "c866ac23725c03896db04971fbdf40253bfe9c85",
+      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2026 Processes And Procedures In Food And Nutrition TEJS 363.pdf",
+      "name": "2026 Processes And Procedures In Food And Nutrition TEJS 363.pdf",
+      "title": "Processes And Procedures In Food And Nutrition TEJS 363",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Processes And Procedures In Food And Nutrition TEJS 363",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
