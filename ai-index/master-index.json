@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 721,
+  "totalPdfs": 722,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -7175,6 +7175,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "curriculum for upper primary . TEUP 307",
+      "year": "2026",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "7718443341b61c10d3b0e6fcf2adfbb5e979255e",
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2026 Guidance and Counseling TEUP 301.pdf",
+      "name": "2026 Guidance and Counseling TEUP 301.pdf",
+      "title": "Guidance and Counseling TEUP 301",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Guidance and Counseling TEUP 301",
       "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
