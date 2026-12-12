@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 746,
+  "totalPdfs": 747,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -9160,6 +9160,22 @@
       "semester": "Semester 1",
       "course": "TEJS 393 PRINCIPALS OF TEACHING VISUAL ARTS",
       "year": "2024",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "253313703f869914060aaa8012be3706960631f8",
+      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2026 Principals And Methods Of Teaching Visual Arts TEJS 393.pdf",
+      "name": "2026 Principals And Methods Of Teaching Visual Arts TEJS 393.pdf",
+      "title": "Principals And Methods Of Teaching Visual Arts TEJS 393",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Principals And Methods Of Teaching Visual Arts TEJS 393",
+      "year": "2026",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",
