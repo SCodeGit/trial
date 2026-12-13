@@ -162,6 +162,15 @@
       "attempts": 2,
       "lastAttemptAt": "2026-12-13T14:00:58.122Z",
       "error": "Groq: HTTP 404"
+    },
+    {
+      "name": "2026 Foundation in Education in Ghana all L100.pdf",
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2026 Foundation in Education in Ghana all L100.pdf",
+      "sha": "8d1397d0888ebacc3165d9aca0850d798d99bff4",
+      "stage": "solve",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-13T14:03:31.781Z",
+      "error": "Groq: HTTP 404"
     }
   ]
 }
