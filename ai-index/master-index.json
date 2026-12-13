@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 750,
+  "totalPdfs": 751,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8504,6 +8504,22 @@
       "semester": "Semester 1",
       "course": "JHS RME CONTENT TEJS 339",
       "year": "2025",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "b1999962bcaca6894d7b8429ed0d71abc0f0f86d",
+      "path": "university of Ghana(UG)/level 300/sem 1/MUSIC AND RME/Introduction To African traditional Religion TEJS337.pdf",
+      "name": "Introduction To African traditional Religion TEJS337.pdf",
+      "title": "Introduction To African traditional Religion TEJS337",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "Introduction To African traditional Religion TEJS337",
+      "year": "",
       "hasOcr": false,
       "hasAnswers": false,
       "answerUrl": "",

@@ -159,8 +159,8 @@
       "path": "university of Ghana(UG)/level 100/sem 1/all programs/2025 social studies and TVET 109.pdf",
       "sha": "9432d705daae23d090dd59a2c35feedc92049923",
       "stage": "solve",
-      "attempts": 1,
-      "lastAttemptAt": "2026-12-10T06:01:52.839Z",
+      "attempts": 2,
+      "lastAttemptAt": "2026-12-13T14:00:58.122Z",
       "error": "Groq: HTTP 404"
     }
   ]
