@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "totalPdfs": 753,
+  "totalPdfs": 754,
   "ocrCompleted": 38,
   "solvedPdfs": 7,
   "papers": [
@@ -8551,6 +8551,22 @@
       "level": "Level 300",
       "semester": "Semester 1",
       "course": "Introduction To African traditional Religion TEJS337",
+      "year": "",
+      "hasOcr": false,
+      "hasAnswers": false,
+      "answerUrl": "",
+      "questionCount": 0,
+      "questionsPreview": []
+    },
+    {
+      "sha": "d17248c59ac638ea34ed70a68176de9e100d5f16",
+      "path": "university of Ghana(UG)/level 300/sem 1/MUSIC AND RME/JHS RME CONTENT And Their  pedagogies.pdf",
+      "name": "JHS RME CONTENT And Their  pedagogies.pdf",
+      "title": "JHS RME CONTENT And Their pedagogies",
+      "university": "university of Ghana(UG)",
+      "level": "Level 300",
+      "semester": "Semester 1",
+      "course": "JHS RME CONTENT And Their pedagogies",
       "year": "",
       "hasOcr": false,
       "hasAnswers": false,

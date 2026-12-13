@@ -180,6 +180,15 @@
       "attempts": 1,
       "lastAttemptAt": "2026-12-13T14:04:57.592Z",
       "error": "Groq: HTTP 404"
+    },
+    {
+      "name": "2026 Inclusive education sem1  all L100 103.pdf",
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2026 Inclusive education sem1  all L100 103.pdf",
+      "sha": "aac1800f69d0eacd3120be826755741151ceb1bd",
+      "stage": "solve",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-13T14:06:41.650Z",
+      "error": "Groq: HTTP 404"
     }
   ]
 }
