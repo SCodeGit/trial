@@ -188,8 +188,9 @@
     <section id="upload-card" class="card hidden" aria-labelledby="upload-title">
       <h2 id="upload-title">3. Upload PDFs or photos</h2>
       <p class="hint">Uploaded PDFs may be text-extracted for AI study help. The extracted text is stored in this public GitHub repository; when a student asks a question, relevant text and their question are sent to a configured AI provider. Original PDFs are not sent to AI providers.</p>
-      <label for="pdf-files">Select PDF files (up to 10 MB each)</label>
+      <label for="pdf-files">Select PDF files</label>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple>
+      <p class="hint">PDFs over 3 MB are compressed in your browser when possible. Scanned pages are re-encoded as JPEGs, which can reduce print clarity. If compression cannot reach 3 MB or less, the original is kept. The 10 MB upload limit applies after compression.</p>
       <h3>Or upload phone photos</h3>
       <p class="hint">Take clear, well-lit pictures of each page. Photos are resized and compressed on this device before upload.</p>
       <label for="photo-files">Take or select page photos</label>
@@ -222,6 +223,8 @@
       const repository = "trial";
       const branch = "main";
       const maxFileSize = 10 * 1024 * 1024;
+      const targetPdfSize = 3 * 1024 * 1024;
+      let pdfJsModulePromise = null;
       const accessForms = document.getElementById("auth-forms");
       const sessionState = document.getElementById("session-state");
       const sessionLabel = document.getElementById("session-label");
@@ -766,6 +769,76 @@
         return new Blob(parts, { type: "application/pdf" });
       }
 
+      async function loadPdfJs() {
+        if (!pdfJsModulePromise) {
+          const version = "6.5.438";
+          pdfJsModulePromise = import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${version}/build/pdf.min.mjs`)
+            .then((module) => {
+              module.GlobalWorkerOptions.workerSrc =
+                `https://cdn.jsdelivr.net/npm/pdfjs-dist@${version}/build/pdf.worker.min.mjs`;
+              return module;
+            })
+            .catch((error) => {
+              pdfJsModulePromise = null;
+              throw new Error(`Could not load the PDF compressor: ${error.message}`);
+            });
+        }
+        return pdfJsModulePromise;
+      }
+
+      async function compressScannedPdf(file) {
+        const pdfjs = await loadPdfJs();
+        const loadingTask = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+        try {
+          const pdfDocument = await loadingTask.promise;
+          const presets = [
+            { maxDimension: 1500, quality: 0.68 },
+            { maxDimension: 1150, quality: 0.52 },
+            { maxDimension: 900, quality: 0.42 }
+          ];
+          for (const preset of presets) {
+            const pages = [];
+            for (let pageNumber = 1; pageNumber <= pdfDocument.numPages; pageNumber += 1) {
+              setStatus(uploadStatus, `Compressing ${file.name} — page ${pageNumber} of ${pdfDocument.numPages}…`);
+              const page = await pdfDocument.getPage(pageNumber);
+              const originalViewport = page.getViewport({ scale: 1 });
+              const scale = Math.min(1, preset.maxDimension / Math.max(originalViewport.width, originalViewport.height));
+              const viewport = page.getViewport({ scale });
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.ceil(viewport.width));
+              canvas.height = Math.max(1, Math.ceil(viewport.height));
+              try {
+                const context = canvas.getContext("2d", { alpha: false });
+                if (!context) throw new Error("This browser could not prepare a PDF page.");
+                await page.render({ canvasContext: context, viewport }).promise;
+                const jpeg = await new Promise((resolve, reject) => {
+                  canvas.toBlob((blob) => {
+                    if (blob) resolve(blob);
+                    else reject(new Error(`Could not compress page ${pageNumber} of "${file.name}".`));
+                  }, "image/jpeg", preset.quality);
+                });
+                pages.push({
+                  width: canvas.width,
+                  height: canvas.height,
+                  jpeg: new Uint8Array(await jpeg.arrayBuffer())
+                });
+              } finally {
+                page.cleanup();
+                canvas.width = 0;
+                canvas.height = 0;
+              }
+            }
+            const compressedPdf = pdfFromJpegs(pages);
+            if (compressedPdf.size <= targetPdfSize) {
+              return new File([compressedPdf], file.name, { type: "application/pdf", lastModified: file.lastModified });
+            }
+          }
+          return null;
+        } finally {
+          await loadingTask.destroy();
+        }
+      }
+
       async function compressPhoto(file, maxDimension, quality) {
         const imageUrl = URL.createObjectURL(file);
         try {
@@ -896,20 +969,35 @@
         updateUploadButton();
         const outcomes = [];
         const uploadedNames = new Set();
-        for (const file of files) {
-          if (!isSupportedQuestionFile(file.name)) {
-            outcomes.push(`${file.name}: skipped (only PDF, JPEG, PNG, and WebP files are allowed).`);
+        for (const originalFile of files) {
+          if (!isSupportedQuestionFile(originalFile.name)) {
+            outcomes.push(`${originalFile.name}: skipped (only PDF, JPEG, PNG, and WebP files are allowed).`);
             continue;
+          }
+          if (existingFiles.some((item) => item.name.toLowerCase() === originalFile.name.toLowerCase())) {
+            outcomes.push(`${originalFile.name}: skipped (a file with this name already exists).`);
+            continue;
+          }
+          let file = originalFile;
+          let compressionNote = "";
+          if (/\.pdf$/i.test(file.name) && file.size > targetPdfSize) {
+            try {
+              const compressedFile = await compressScannedPdf(file);
+              if (compressedFile) {
+                compressionNote = `compressed from ${(file.size / (1024 * 1024)).toFixed(2)} MB to ${(compressedFile.size / (1024 * 1024)).toFixed(2)} MB; `;
+                file = compressedFile;
+              } else {
+                compressionNote = `could not reach 3 MB; kept original (${(file.size / (1024 * 1024)).toFixed(2)} MB); `;
+              }
+            } catch (error) {
+              compressionNote = `compression failed (${error.message}); kept original; `;
+            }
           }
           if (file.size > maxFileSize) {
-            outcomes.push(`${file.name}: skipped (larger than 10 MB).`);
+            outcomes.push(`${compressionNote}${file.name}: skipped (larger than 10 MB after compression).`);
             continue;
           }
-          if (existingFiles.some((item) => item.name.toLowerCase() === file.name.toLowerCase())) {
-            outcomes.push(`${file.name}: skipped (a file with this name already exists).`);
-            continue;
-          }
-          setStatus(uploadStatus, `Starting ${file.name} upload…`);
+          setStatus(uploadStatus, `${compressionNote}Starting ${file.name} upload…`);
           try {
             const upload = await cmsRequest("upload-start", {
               programPath,
@@ -929,10 +1017,10 @@
             }
             setStatus(uploadStatus, `Publishing ${file.name}…`);
             await cmsRequest("upload-finish", { ticket: upload.ticket, chunks });
-            outcomes.push(`${file.name}: uploaded and published.`);
+            outcomes.push(`${compressionNote}${file.name}: uploaded and published.`);
             uploadedNames.add(file.name.toLowerCase());
           } catch (error) {
-            outcomes.push(`${file.name}: failed — ${error.message}`);
+            outcomes.push(`${compressionNote}${file.name}: failed — ${error.message}`);
           }
         }
         fileInput.value = "";
