@@ -616,6 +616,13 @@ document.getElementById("searchBtn").addEventListener("click",async()=>{ if(!pro
 questionType.addEventListener("change",async()=>{ if(!prog.value) return; const files=await loadQuestionFilesForProgram(); displayQuestionFiles(files); });
 
 </script>
+
+<!-- Vercel Web Analytics -->
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+
 </html>
 
 

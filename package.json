@@ -1,0 +1,28 @@
+{
+  "name": "primary",
+  "version": "1.0.0",
+  "description": "☀️ Empowering Learning Through Past Questions",
+  "main": "iphone-ads.js",
+  "directories": {
+    "lib": "lib",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SCodeGit/trial.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/SCodeGit/trial/issues"
+  },
+  "homepage": "https://github.com/SCodeGit/trial#readme",
+  "dependencies": {
+    "@vercel/analytics": "^2.0.1"
+  }
+}
