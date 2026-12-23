@@ -1,4 +1,5 @@
 {
+  "cleanUrls": true,
   "functions": {
     "api/ai.js": {
       "maxDuration": 30
@@ -22,12 +23,6 @@
           "value": "public, max-age=300, stale-while-revalidate=600"
         }
       ]
-    }
-  ],
-  "rewrites": [
-    {
-      "source": "/((?!api/|ai-answers/|ai-index/).*)",
-      "destination": "/index.html"
     }
   ]
 }
