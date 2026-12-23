@@ -23,10 +23,11 @@
         }
       ]
     }
-  ]
-}
-{
+  ],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/|ai-answers/|ai-index/).*)",
+      "destination": "/index.html"
+    }
   ]
 }
