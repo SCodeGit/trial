@@ -15,6 +15,7 @@ const PUBLIC_UPLOAD_SESSION_MAX_AGE = 2 * 60 * 60;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
 const PUBLIC_SUBMISSIONS_ROOT = "public-submissions";
+const PUBLIC_SUBMISSION_PAGE_SIZE = 50;
 const PUBLIC_UPLOAD_RATE_WINDOW_MS = 60 * 60 * 1000;
 const PUBLIC_UPLOAD_MAX_PER_WINDOW = 8;
 const GITHUB_API = "https://api.github.com";
@@ -188,6 +189,20 @@ async function githubRequest(path, method, body) {
     method,
     body
   );
+}
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await mapper(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
 }
 
 async function githubApiRequest(path, method, body) {
@@ -385,6 +400,90 @@ function validatePath(path, expectedSegments) {
   return segments;
 }
 
+function validPublicSubmissionId(id) {
+  return typeof id === "string" &&
+    /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{13}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(id);
+}
+
+function publicSubmissionIdTimestamp(id) {
+  const match = id.match(/^([0-9]{13})-/);
+  return match ? Number(match[1]) : 0;
+}
+
+async function listPublicSubmissionDirectories() {
+  const directories = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const path = `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/contents/${githubPath(PUBLIC_SUBMISSIONS_ROOT)}?ref=${encodeURIComponent(BRANCH)}&per_page=100&page=${page}`;
+    let entries;
+    try {
+      entries = await githubApiRequest(path, "GET");
+    } catch (error) {
+      if (error.status === 404 && page === 1) return [];
+      throw error;
+    }
+    if (!Array.isArray(entries)) throw new Error("The public submission inbox is not a folder.");
+    directories.push(...entries.filter((entry) => entry.type === "dir" && validPublicSubmissionId(entry.name)));
+    if (entries.length < 100) break;
+  }
+  return directories.sort((left, right) =>
+    publicSubmissionIdTimestamp(right.name) - publicSubmissionIdTimestamp(left.name) ||
+    right.name.localeCompare(left.name)
+  );
+}
+
+async function readPublicSubmission(submissionId) {
+  if (!validPublicSubmissionId(submissionId)) {
+    const error = new Error("Choose a valid public submission.");
+    error.status = 400;
+    throw error;
+  }
+  const submissionPath = `${PUBLIC_SUBMISSIONS_ROOT}/${submissionId}`;
+  const items = await githubRequest(submissionPath, "GET");
+  if (!Array.isArray(items)) {
+    const error = new Error("That public submission is no longer available.");
+    error.status = 404;
+    throw error;
+  }
+  const metadataEntry = items.find((item) => item.type === "file" && item.name === "submission.json");
+  const questionFiles = items.filter((item) =>
+    item.type === "file" && item.name !== "submission.json" && /\.(?:pdf|jpe?g|png|webp)$/i.test(item.name)
+  );
+  if (!metadataEntry || questionFiles.length !== 1) {
+    const error = new Error("This submission is incomplete or contains unexpected files.");
+    error.status = 400;
+    throw error;
+  }
+  const metadataFile = await githubRequest(`${submissionPath}/submission.json`, "GET");
+  let metadata;
+  try {
+    metadata = JSON.parse(Buffer.from(metadataFile.content.replace(/\s/g, ""), "base64").toString("utf8"));
+  } catch {
+    const error = new Error("This submission has unreadable details.");
+    error.status = 400;
+    throw error;
+  }
+  const requiredFields = ["college", "level", "semester", "program"];
+  if (!metadata || requiredFields.some((field) =>
+    typeof metadata[field] !== "string" || !metadata[field].trim()
+  ) || !["exam", "quiz"].includes(metadata.category) ||
+      typeof metadata.fileName !== "string" || metadata.fileName !== questionFiles[0].name) {
+    const error = new Error("This submission has invalid details.");
+    error.status = 400;
+    throw error;
+  }
+  validateFileName(metadata.fileName);
+  const programPath = [metadata.college, metadata.level, metadata.semester, metadata.program].join("/");
+  validatePath(programPath, 4);
+  return {
+    id: submissionId,
+    submissionPath,
+    items,
+    file: questionFiles[0],
+    metadata,
+    programPath
+  };
+}
+
 function invitePepper() {
   const value = process.env.CMS_INVITE_PEPPER;
   if (!value || value.length < 32) {
@@ -482,7 +581,7 @@ function readPublicUploadTicket(ticket, session) {
   if (data.sessionNonce !== session.nonce || data.expiresAt <= Date.now() ||
       data.purpose !== "public-submission" ||
       typeof data.uploadId !== "string" || !/^[0-9a-f-]{36}$/.test(data.uploadId) ||
-      typeof data.submissionId !== "string" || !/^[0-9a-f-]{36}$/.test(data.submissionId) ||
+      !validPublicSubmissionId(data.submissionId) ||
       !Number.isInteger(data.fileSize) || data.fileSize < 5 || data.fileSize > MAX_UPLOAD_BYTES ||
       !["exam", "quiz"].includes(data.category) ||
       programSegments.length !== 4 || programSegments.some((segment) =>
@@ -629,6 +728,45 @@ async function handleAction(req, res, action) {
     return respond(res, 200, { contributors });
   }
 
+  if (req.method === "GET" && action === "list-public-submissions") {
+    requireRole(readSession(req), "admin");
+    const rawPage = req.query && req.query.page !== undefined ? Number(req.query.page) : 0;
+    if (!Number.isInteger(rawPage) || rawPage < 0 || rawPage > 100) {
+      return respond(res, 400, { error: "The inbox page number is invalid." });
+    }
+    const directories = await listPublicSubmissionDirectories();
+    const pageCount = Math.max(1, Math.ceil(directories.length / PUBLIC_SUBMISSION_PAGE_SIZE));
+    if (rawPage >= pageCount) {
+      return respond(res, 400, { error: "That inbox page no longer exists. Refresh the inbox." });
+    }
+    const pageDirectories = directories.slice(
+      rawPage * PUBLIC_SUBMISSION_PAGE_SIZE,
+      (rawPage + 1) * PUBLIC_SUBMISSION_PAGE_SIZE
+    );
+    const submissions = await mapWithConcurrency(pageDirectories, 5, async (entry) => {
+      const submission = await readPublicSubmission(entry.name);
+      const filePath = `${submission.submissionPath}/${submission.file.name}`;
+      const rawPath = filePath.split("/").map(encodeURIComponent).join("/");
+      return {
+        id: submission.id,
+        fileName: submission.file.name,
+        fileUrl: `https://raw.githubusercontent.com/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/${encodeURIComponent(BRANCH)}/${rawPath}`,
+        submittedAt: submission.metadata.submittedAt || null,
+        college: submission.metadata.college,
+        level: submission.metadata.level,
+        semester: submission.metadata.semester,
+        program: submission.metadata.program,
+        category: submission.metadata.category
+      };
+    });
+    return respond(res, 200, {
+      submissions,
+      page: rawPage,
+      pageCount,
+      total: directories.length
+    });
+  }
+
   if (req.method !== "POST") {
     return respond(res, 405, { error: "Use POST for this action." });
   }
@@ -723,6 +861,61 @@ async function handleAction(req, res, action) {
     const clearedCount = invites.length;
     await writeInvites([], sha, new Date().toISOString());
     return respond(res, 200, { clearedCount });
+  }
+
+  if (action === "approve-public-submission") {
+    requireRole(readSession(req), "admin");
+    const submission = await readPublicSubmission(body.submissionId);
+    const programPath = body.programPath;
+    validatePath(programPath, 4);
+    const category = body.category;
+    if (!["exam", "quiz"].includes(category)) {
+      return respond(res, 400, { error: "Choose Exam or Quiz as the destination category." });
+    }
+    const newFileName = typeof body.newFileName === "string" ? body.newFileName.trim() : "";
+    validateFileName(newFileName);
+    if (newFileName.split(".").pop().toLowerCase() !== submission.file.name.split(".").pop().toLowerCase()) {
+      return respond(res, 400, { error: "Keep the submitted file's extension when renaming it." });
+    }
+    const destinationFolder = contentFolderPath(programPath, category);
+    await validateUploadFolder(programPath, category, newFileName);
+    if (typeof submission.file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(submission.file.sha)) {
+      throw new Error("The submitted file has an invalid GitHub object ID.");
+    }
+    const destinationPath = `${destinationFolder}/${newFileName}`;
+    const entries = [
+      { path: `${submission.submissionPath}/${submission.file.name}`, mode: "100644", type: "blob", sha: null },
+      { path: `${submission.submissionPath}/submission.json`, mode: "100644", type: "blob", sha: null },
+      { path: destinationPath, mode: "100644", type: "blob", sha: submission.file.sha }
+    ];
+    const commit = await commitGitTree(
+      `Approve public past question: ${submission.file.name}`,
+      entries
+    );
+    return respond(res, 200, {
+      submissionId: submission.id,
+      fileName: newFileName,
+      destinationPath,
+      commit: commit.sha
+    });
+  }
+
+  if (action === "reject-public-submission") {
+    requireRole(readSession(req), "admin");
+    const submission = await readPublicSubmission(body.submissionId);
+    const entries = submission.items
+      .filter((item) => item.type === "file")
+      .map((item) => ({
+        path: `${submission.submissionPath}/${item.name}`,
+        mode: "100644",
+        type: "blob",
+        sha: null
+      }));
+    const commit = await commitGitTree(
+      `Reject public past question submission: ${submission.id}`,
+      entries
+    );
+    return respond(res, 200, { submissionId: submission.id, commit: commit.sha });
   }
 
   if (action === "create-folder") {
@@ -858,7 +1051,7 @@ async function handleAction(req, res, action) {
     const ticket = makePublicUploadTicket(session, {
       purpose: "public-submission",
       uploadId: crypto.randomUUID(),
-      submissionId: crypto.randomUUID(),
+      submissionId: `${Date.now()}-${crypto.randomUUID()}`,
       programPath,
       category,
       fileName: body.fileName,
