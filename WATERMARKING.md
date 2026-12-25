@@ -2,20 +2,23 @@
 
 The GitHub Actions workflow **Watermark past-question PDFs** adds a centered,
 faint watermark and a small footer to eligible PDFs in the question library.
-It works on one batch at a time and updates PDFs in place; it does not create
-separate copies.
+It updates PDFs in place; it does not create separate copies.
 
-## Start a batch manually
+## Process the library
 
 1. Open the repository's **Actions** tab.
 2. Select **Watermark past-question PDFs**.
-3. Select **Run workflow**, choose `main`, set the batch size (1-100), and run.
-4. Repeat until the run reports that it examined 0 PDFs. Each run commits its
-   changes to `main`.
+3. Select **Run workflow**, choose `main`, and start `process_all`.
 
-PDFs committed to `main` also trigger the workflow automatically. Uploads that
-are still in `public-submissions/` are excluded; approved PDFs are processed
-after they are moved into the question library.
+The workflow processes the pending queue in batches of up to 100 PDFs, waits
+10 seconds between batches, and commits each batch to `main`. PDFs added to
+`main` also start queue processing automatically. Uploads that are still in
+`public-submissions/` are excluded; approved PDFs are processed after they are
+moved into the question library.
+
+Failed or oversized PDFs are recorded in `.watermark-failures.json` and do not
+block later files. To retry them, run the workflow again with mode
+`retry_failed`. Each failed file is attempted at most once per workflow run.
 
 The workflow uses a partial, sparse checkout and fetches only the PDF blobs it
 processes, not the entire PDF collection. PDFs larger than 25 MB and PDFs that

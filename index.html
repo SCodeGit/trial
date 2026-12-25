@@ -252,12 +252,13 @@ background: #1e3a8a !important;
   gap: 8px;
 }
 
-.pdf-list .pdf-question-row > a {
+.pdf-list .pdf-question-name {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.pdf-list a.solve-with-ai {
+.pdf-list a.pdf-download {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -273,7 +274,7 @@ background: #1e3a8a !important;
   cursor: pointer;
 }
 
-.pdf-list .solve-with-ai:hover {
+.pdf-list a.pdf-download:hover {
   background: var(--soft-accent);
   box-shadow: 0 6px 18px var(--hover-shadow);
 }
@@ -285,7 +286,8 @@ background: #1e3a8a !important;
     gap: 0;
   }
 
-  .pdf-list .solve-with-ai {
+  .pdf-list a.pdf-download {
+    align-self: flex-start;
     margin: 0 0 10px;
   }
 }
@@ -406,7 +408,19 @@ h1{text-align:center;margin-top:10px;color:var(--navy);font-size:1.7rem;font-wei
 
 .tagline:hover{color:var(--accent);}
 
-.search-intro{text-align:center;max-width:760px;margin:0 auto 20px;padding:0 16px;color:var(--navy);line-height:1.55;}
+.live-clock {
+  width: fit-content;
+  margin: 0 auto 20px;
+  padding: 8px 16px;
+  border: 1px solid rgba(30, 58, 138, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--navy);
+  box-shadow: 0 8px 24px rgba(10, 31, 68, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
 
 /* Top bar */
 
@@ -711,6 +725,30 @@ body[data-theme="dark"] .frame{background: rgba(8,18,36,0.92); border-color:#072
 
 body[data-theme="dark"] select,body[data-theme="dark"] input,body[data-theme="dark"] button{background:#071427;color:#e9eef6;border:1px solid rgba(255,255,255,0.06);}
 
+.top-bar,
+.instructions-container,
+.frame,
+#pdf-list > div,
+#scContent,
+.modal-content,
+.live-clock {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.pdf-list a.pdf-download {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, #2456a6, #377fce);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(31, 83, 151, 0.18);
+}
+
+body[data-theme="dark"] .live-clock {
+  border-color: rgba(181, 207, 245, 0.18);
+  background: rgba(12, 29, 53, 0.68);
+  color: #e8f0ff;
+}
+
 </style>
 
 </head>
@@ -777,7 +815,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <p class="tagline"> Learning Through Past Questions</p>
 
-<p class="search-intro">Looking for Colleges of Education past questions for Legon? Browse available exam papers and quizzes for Colleges of Education affiliated with the University of Ghana (Legon). Choose a college, level, semester and programme to see what is available.</p>
+<time id="live-clock" class="live-clock" aria-label="Current date and time in Ghana"></time>
 
 <div class="instructions-container">
 
@@ -1169,20 +1207,15 @@ h1 {
   box-shadow: 0 8px 24px rgba(25, 55, 100, 0.06);
 }
 
-.pdf-list a:not(.solve-with-ai) {
+.pdf-list a.pdf-download {
   border-color: rgba(114, 145, 185, 0.2);
   background: rgba(255, 255, 255, 0.54);
 }
 
-.pdf-list a:not(.solve-with-ai):hover {
+.pdf-list a.pdf-download:hover {
   background: rgba(218, 234, 255, 0.88);
   color: #102b56;
   transform: translateY(-1px);
-}
-
-.pdf-list a.solve-with-ai {
-  background: linear-gradient(135deg, #2456a6, #377fce);
-  box-shadow: 0 6px 16px rgba(31, 83, 151, 0.18);
 }
 
 .gov-footer {
@@ -1254,20 +1287,14 @@ body[data-theme="dark"] #pdf-list > div {
   background: rgba(16, 38, 68, 0.56);
 }
 
-body[data-theme="dark"] .pdf-list a:not(.solve-with-ai) {
+body[data-theme="dark"] .pdf-list a.pdf-download {
   border-color: rgba(181, 207, 245, 0.16) !important;
   background: rgba(8, 24, 45, 0.72) !important;
   color: #e8f0ff !important;
 }
 
-body[data-theme="dark"] .pdf-list a:not(.solve-with-ai):hover {
+body[data-theme="dark"] .pdf-list a.pdf-download:hover {
   background: rgba(35, 75, 126, 0.82) !important;
-  color: #ffffff !important;
-}
-
-body[data-theme="dark"] .pdf-list a.solve-with-ai {
-  border-color: rgba(255, 255, 255, 0.28) !important;
-  background: linear-gradient(135deg, #2456a6, #377fce) !important;
   color: #ffffff !important;
 }
 
@@ -1391,8 +1418,7 @@ h1 {
 }
 
 .controls button,
-#scToggle,
-.pdf-list a.solve-with-ai {
+#scToggle {
   background: linear-gradient(120deg, #1769bd, #4a58c8);
 }
 
@@ -1402,12 +1428,14 @@ h1 {
   box-shadow: 0 5px 16px rgba(25, 55, 100, 0.06);
 }
 
-.pdf-list a:not(.solve-with-ai) {
-  background: #ffffff;
-  border-color: #d1deef;
+.pdf-list a.pdf-download {
+  border-color: #1769bd;
+  background: linear-gradient(120deg, #1769bd, #4a58c8);
+  color: #ffffff;
+  font-weight: 700;
 }
 
-.pdf-list a:not(.solve-with-ai):hover {
+.pdf-list a.pdf-download:hover {
   background: #e9f2ff;
   color: #12366d;
 }
@@ -1548,6 +1576,25 @@ document.getElementById(id).style.display = "none";
 
 }
 
+const liveClock = document.getElementById("live-clock");
+function updateLiveClock() {
+  const now = new Date();
+  liveClock.textContent = new Intl.DateTimeFormat("en-GH", {
+    timeZone: "Africa/Accra",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true
+  }).format(now);
+  liveClock.dateTime = now.toISOString();
+}
+updateLiveClock();
+window.setInterval(updateLiveClock, 1000);
+
 </script>
 
 <!-- SC Tools Hub -->
@@ -1559,18 +1606,6 @@ document.getElementById(id).style.display = "none";
 <div id="scContent">
 
 <h4>SC Tools Hub</h4>
-
-<div class="sc-instructions">
-
-<p><strong>Instructions:</strong></p>
-
-<ul>
-
-<li>Use Solve with AI beside a PDF to open its questions and answers in a new tab.</li>
-
-</ul>
-
-</div>
 
 <label for="scAIQuestion">Ask about a site PDF:</label>
 
@@ -1765,27 +1800,21 @@ caption.textContent=f.name;
 link.appendChild(caption);
 }else{
 div.className="pdf-question-row";
+const fileName=document.createElement("span");
+fileName.className="pdf-question-name";
+fileName.textContent=f.name;
 link.download=f.name;
-link.textContent=f.name;
-const solveButton=document.createElement("a");
-const solutionUrl=new URL("solve.html",window.location.href);
-solutionUrl.searchParams.set("path",f.path);
-solutionUrl.searchParams.set("sha",f.sha||"");
-solutionUrl.searchParams.set("name",f.name);
-solveButton.href=solutionUrl.toString();
-solveButton.target="_blank";
-solveButton.rel="noopener noreferrer";
-solveButton.className="solve-with-ai";
-solveButton.textContent="Solve with AI";
-solveButton.setAttribute("aria-label",`Solve ${f.name} with AI`);
+link.className="pdf-download";
+link.textContent="Download PDF";
+link.setAttribute("aria-label",`Download ${f.name}`);
+div.appendChild(fileName);
 div.appendChild(link);
-div.appendChild(solveButton);
 }
 if(isQuestionImage(f.name)) div.appendChild(link);
 pdfList.appendChild(div);
 });
 
-document.querySelectorAll("#pdf-list a:not(.solve-with-ai)").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ if(link.download) window.open(adLink,"_blank"); const name=link.dataset.fileName||link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedFiles); }); });
+document.querySelectorAll("#pdf-list a").forEach(link=>{ if(link.dataset.initialized) return; link.dataset.initialized="1"; link.addEventListener("click",()=>{ if(link.download) window.open(adLink,"_blank"); const name=link.dataset.fileName||link.textContent; if(!recentOpened.includes(name)) recentOpened.unshift(name); if(recentOpened.length>10) recentOpened.pop(); updateRecentUI(); populateSCSiteSelector(loadedFiles); }); });
 
 populateSCSiteSelector(files);
 

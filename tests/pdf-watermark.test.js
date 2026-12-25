@@ -59,22 +59,25 @@ test("validates HTTPS site origins and watermarks tracked PDFs in bounded batche
       "commit", "-m", "Add sample PDFs"
     ], { cwd: root, stdio: "ignore" });
 
-    assert.equal(await watermarkBatch(root, "https://site.example", 1), 1);
+    assert.equal((await watermarkBatch(root, "https://site.example", 1)).watermarked, 1);
     execFileSync("git", [
       "add", "--sparse",
       "--pathspec-from-file=.watermark-batch-files",
       "--pathspec-file-nul"
     ], { cwd: root, stdio: "ignore" });
-    execFileSync("git", ["add", "--", ".watermark-manifest.json"], { cwd: root, stdio: "ignore" });
+    execFileSync("git", [
+      "add", "--", ".watermark-manifest.json", ".watermark-failures.json"
+    ], { cwd: root, stdio: "ignore" });
     const staged = execFileSync("git", ["diff", "--cached", "--name-only"], {
       cwd: root,
       encoding: "utf8"
     }).trim().split(/\r?\n/);
     assert.ok(staged.includes("College/Program/One.pdf"));
     assert.ok(staged.includes(".watermark-manifest.json"));
+    assert.ok(staged.includes(".watermark-failures.json"));
 
-    assert.equal(await watermarkBatch(root, "https://site.example", 1), 1);
-    assert.equal(await watermarkBatch(root, "https://site.example", 1), 0);
+    assert.equal((await watermarkBatch(root, "https://site.example", 1)).watermarked, 1);
+    assert.equal((await watermarkBatch(root, "https://site.example", 1)).watermarked, 0);
 
     const firstPdf = await PDFDocument.load(fs.readFileSync(path.join(root, "College", "Program", "One.pdf")));
     const secondPdf = await PDFDocument.load(fs.readFileSync(path.join(root, "College", "Program", "Two.pdf")));
@@ -82,6 +85,52 @@ test("validates HTTPS site origins and watermarks tracked PDFs in bounded batche
     assert.ok(firstPdf.getKeywords().includes(WATERMARK_MARKER));
     assert.ok(secondPdf.getKeywords().includes(WATERMARK_MARKER));
     assert.deepEqual(untouchedPreview, previewPdf);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("records failures without blocking the queue and retries them once per run", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "scode-watermark-failure-test-"));
+  try {
+    fs.mkdirSync(path.join(root, "College", "Program"), { recursive: true });
+    fs.writeFileSync(path.join(root, "College", "Program", "Bad.pdf"), Buffer.from("%PDF-invalid"));
+    fs.writeFileSync(path.join(root, "College", "Program", "Good.pdf"), await makePdf());
+    execFileSync("git", ["init"], { cwd: root, stdio: "ignore" });
+    execFileSync("git", ["add", "."], { cwd: root, stdio: "ignore" });
+    execFileSync("git", [
+      "-c", "user.name=Watermark Test",
+      "-c", "user.email=watermark-test@example.com",
+      "commit", "-m", "Add test PDFs"
+    ], { cwd: root, stdio: "ignore" });
+
+    const first = await watermarkBatch(root, "https://site.example", 1, { runId: "all-run" });
+    assert.equal(first.failedThisBatch, 1);
+    assert.equal(first.pending, 1);
+
+    const second = await watermarkBatch(root, "https://site.example", 1, { runId: "all-run" });
+    assert.equal(second.watermarked, 1);
+    assert.equal(second.pending, 0);
+
+    const retry = await watermarkBatch(root, "https://site.example", 10, {
+      retryFailed: true,
+      runId: "retry-run"
+    });
+    assert.equal(retry.failedThisBatch, 1);
+    assert.equal(retry.pending, 0);
+
+    const repeated = await watermarkBatch(root, "https://site.example", 10, {
+      retryFailed: true,
+      runId: "retry-run"
+    });
+    assert.equal(repeated.examined, 0);
+    assert.equal(repeated.pending, 0);
+
+    const failureLog = JSON.parse(fs.readFileSync(path.join(root, ".watermark-failures.json"), "utf8"));
+    assert.equal(failureLog.failures.length, 1);
+    assert.equal(failureLog.failures[0].path, "College/Program/Bad.pdf");
+    assert.equal(failureLog.failures[0].attempts, 2);
+    assert.equal(failureLog.failures[0].lastAttemptRun, "retry-run");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

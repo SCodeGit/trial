@@ -13,6 +13,14 @@ on:
         required: false
         default: "20"
         type: string
+      mode:
+        description: "Process the pending queue or retry recorded failures"
+        required: true
+        default: "process_all"
+        type: choice
+        options:
+          - process_all
+          - retry_failed
 
 permissions:
   contents: write
@@ -25,10 +33,11 @@ jobs:
   watermark:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 360
     env:
       WATERMARK_SITE_ORIGIN: ${{ vars.WATERMARK_SITE_ORIGIN || 'https://scode-pq.thevaltiss.com' }}
       BATCH_SIZE: ${{ github.event.inputs.batch_size || '20' }}
+      RETRY_FAILED: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'retry_failed' }}
     steps:
       - name: Check out main branch
         uses: actions/checkout@v4
@@ -42,6 +51,7 @@ jobs:
             /scripts/pdf-watermark.js
             /scripts/watermark-pdfs.js
             /.watermark-manifest.json
+            /.watermark-failures.json
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -57,20 +67,48 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Watermark a batch of PDFs
-        run: node scripts/watermark-pdfs.js "$BATCH_SIZE"
-
-      - name: Publish watermarked PDFs
+      - name: Process the watermark queue in batches
+        env:
+          WATERMARK_BATCH_RESULT: ${{ runner.temp }}/watermark-batch-result.json
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -s .watermark-batch-files ]; then
-            git add --sparse --pathspec-from-file=.watermark-batch-files --pathspec-file-nul
-          fi
-          git add -- .watermark-manifest.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Watermark past-question PDFs"
-            git fetch origin main
-            git rebase origin/main
-            git push origin HEAD:main
-          fi
+          total_watermarked=0
+          failed=0
+
+          while true; do
+            node scripts/watermark-pdfs.js "$BATCH_SIZE" "$RETRY_FAILED" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            result="$(node -e 'process.stdout.write(JSON.stringify(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))))' "$WATERMARK_BATCH_RESULT")"
+            pending="$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).pending))' "$result")"
+            batch_watermarked="$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).watermarked))' "$result")"
+            failed="$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).failed))' "$result")"
+            total_watermarked=$((total_watermarked + batch_watermarked))
+
+            if [ -s .watermark-batch-files ]; then
+              git add --sparse --pathspec-from-file=.watermark-batch-files --pathspec-file-nul
+            fi
+            git add -- .watermark-manifest.json .watermark-failures.json
+            if ! git diff --cached --quiet; then
+              git commit -m "Watermark past-question PDFs"
+              git fetch origin main
+              git rebase origin/main
+              git push origin HEAD:main
+            fi
+
+            if [ "$pending" -eq 0 ]; then
+              break
+            fi
+            echo "$pending PDFs remain eligible; continuing in 10 seconds."
+            sleep 10
+          done
+
+          {
+            echo "## PDF watermark queue"
+            echo
+            echo "- PDFs watermarked: $total_watermarked"
+            echo "- PDFs still marked failed: $failed"
+            echo "- Failed PDFs can be retried by running this workflow with \`retry_failed\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "watermarked=$total_watermarked" >> "$GITHUB_OUTPUT"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
