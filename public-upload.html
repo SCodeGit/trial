@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1f44">
+  <meta name="description" content="Share missing Colleges of Education past questions with the SCode Past Questions team.">
+  <title>Share Past Questions | SCode</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #10254a;
+      background: #f2f5fa;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; }
+    header { padding: 22px max(20px, calc((100% - 860px) / 2)); color: #fff; background: #0a1f44; }
+    header a { color: #ffda70; text-decoration: none; }
+    header a:hover { text-decoration: underline; }
+    .brand { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    .brand strong { font-size: 1.1rem; }
+    main { width: min(100% - 32px, 760px); margin: 30px auto 60px; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 5vw, 2.2rem); }
+    h2 { margin: 0 0 14px; font-size: 1.2rem; }
+    p { line-height: 1.55; }
+    .intro { margin: 0 0 22px; color: #465879; }
+    .card { margin: 18px 0; padding: clamp(18px, 4vw, 26px); border: 1px solid #d7dfeb; border-radius: 14px; background: #fff; box-shadow: 0 8px 26px rgba(10, 31, 68, .06); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    label { display: block; margin: 12px 0 6px; font-weight: 650; }
+    input, select, button { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #b9c6d9; border-radius: 8px; font: inherit; }
+    input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 3px solid #87b7ff; outline-offset: 2px; }
+    button { border-color: #1e3a8a; color: #fff; background: #1e3a8a; font-weight: 650; cursor: pointer; }
+    button:hover:not(:disabled) { background: #0a1f44; }
+    button:disabled, input:disabled, select:disabled { opacity: .58; cursor: not-allowed; }
+    .hint { margin: 6px 0 0; color: #536581; font-size: .9rem; }
+    .status { margin: 14px 0 0; padding: 12px; border-radius: 8px; background: #edf3fc; white-space: pre-line; overflow-wrap: anywhere; }
+    .status[data-kind="error"] { color: #801d1d; background: #fff0ef; }
+    .status[data-kind="success"] { color: #14532d; background: #eaf8ef; }
+    .status:empty { display: none; }
+    .notice { padding: 14px 16px; border: 1px solid #eed39b; border-radius: 10px; color: #624814; background: #fff8e8; }
+    .notice p { margin: 0; }
+    .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+    @media (max-width: 620px) {
+      .grid { grid-template-columns: 1fr; gap: 0; }
+      .brand { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <strong>SCode Studio · Past Questions</strong>
+      <a href="./index.html">View question library</a>
+    </div>
+  </header>
+  <main>
+    <h1>Share a past question</h1>
+    <p class="intro">Help other students by sending us exam papers or quizzes that are missing from the collection. No invite code is needed on this page.</p>
+
+    <div class="notice" role="note">
+      <p><strong>Please note:</strong> Our team will check your files before adding them to the website. Other people may be able to see the files you send, so please do not include private documents or personal information.</p>
+    </div>
+
+    <form id="submission-form" class="card">
+      <h2>1. Tell us where it belongs</h2>
+      <div class="grid">
+        <div>
+          <label for="college">College / university</label>
+          <select id="college" required disabled><option value="">Loading colleges…</option></select>
+        </div>
+        <div>
+          <label for="level">Level</label>
+          <select id="level" required disabled><option value="">Select Level</option></select>
+        </div>
+        <div>
+          <label for="semester">Semester</label>
+          <select id="semester" required disabled><option value="">Select Semester</option></select>
+        </div>
+        <div>
+          <label for="program">Programme / department</label>
+          <select id="program" required disabled><option value="">Select Programme</option></select>
+        </div>
+      </div>
+      <label for="category">Question type</label>
+      <select id="category" required>
+        <option value="exam">Exam</option>
+        <option value="quiz">Quiz</option>
+      </select>
+
+      <h2 style="margin-top:24px">2. Choose your files</h2>
+      <label for="files">Past-question files</label>
+      <input id="files" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" multiple required>
+      <p class="hint">PDFs or clear page photos · up to 8 files at once · 10 MB maximum per file.</p>
+
+      <div class="trap" aria-hidden="true">
+        <label for="website">Leave this field empty</label>
+        <input id="website" name="website" autocomplete="off" tabindex="-1">
+      </div>
+      <button id="submit" type="submit" style="margin-top:20px" disabled>Send for review</button>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+
+      const owner = "SCodeGit";
+      const repository = "trial";
+      const branch = "main";
+      const maxFileSize = 10 * 1024 * 1024;
+      const maxFiles = 8;
+      const chunkBytes = 2 * 1024 * 1024;
+      const nonCollegeRootFolders = new Set([
+        "ai-answers", "ai-index", "api", "build", "coverage", "dist", "docs", "lib",
+        "node_modules", "public", "public-submissions", "scripts", "script", "test",
+        "tests", "vendor"
+      ]);
+      const selects = ["college", "level", "semester", "program"].map((id) => document.getElementById(id));
+      const form = document.getElementById("submission-form");
+      const fileInput = document.getElementById("files");
+      const submitButton = document.getElementById("submit");
+      const status = document.getElementById("status");
+      let busy = false;
+
+      function setStatus(message, kind) {
+        status.textContent = message;
+        if (kind) status.dataset.kind = kind;
+        else delete status.dataset.kind;
+      }
+
+      function folderUrl(path) {
+        const base = `https://api.github.com/repos/${owner}/${repository}/contents`;
+        const encodedPath = path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : "/";
+        return `${base}${encodedPath}?ref=${encodeURIComponent(branch)}`;
+      }
+
+      async function listFolders(path) {
+        let response;
+        try {
+          response = await fetch(folderUrl(path), { headers: { Accept: "application/vnd.github+json" } });
+        } catch {
+          throw new Error("Could not reach GitHub to load the college list.");
+        }
+        let items;
+        try {
+          items = await response.json();
+        } catch {
+          throw new Error(`GitHub returned an unreadable response (HTTP ${response.status}).`);
+        }
+        if (!response.ok || !Array.isArray(items)) {
+          throw new Error(`Could not load this folder (HTTP ${response.status}).`);
+        }
+        return items;
+      }
+
+      function setOptions(select, items, label, isRoot) {
+        select.replaceChildren(new Option(`Select ${label}`, ""));
+        items.filter((item) =>
+          item.type === "dir" &&
+          !(isRoot && (item.name.startsWith(".") || nonCollegeRootFolders.has(item.name.toLowerCase())))
+        ).forEach((item) => select.add(new Option(item.name, item.path)));
+        select.disabled = false;
+      }
+
+      function resetFrom(index) {
+        const labels = ["College / university", "Level", "Semester", "Programme"];
+        for (let i = index; i < selects.length; i += 1) {
+          selects[i].replaceChildren(new Option(`Select ${labels[i]}`, ""));
+          selects[i].disabled = true;
+        }
+        updateSubmitButton();
+      }
+
+      async function loadFolders(index) {
+        const path = index === 0 ? "" : selects[index - 1].value;
+        const label = ["colleges", "levels", "semesters", "programmes"][index];
+        setStatus(`Loading ${label}…`);
+        try {
+          setOptions(selects[index], await listFolders(path), label, index === 0);
+          setStatus("");
+        } catch (error) {
+          setStatus(error.message, "error");
+        }
+      }
+
+      function updateSubmitButton() {
+        submitButton.disabled = busy || !selects[3].value || fileInput.files.length === 0;
+      }
+
+      async function request(action, data) {
+        let response;
+        try {
+          response = await fetch(`/api/cms?action=${encodeURIComponent(action)}`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data)
+          });
+        } catch {
+          throw new Error("Could not reach the secure upload service. Check your connection.");
+        }
+        let result;
+        try {
+          result = await response.json();
+        } catch {
+          throw new Error(`The upload service returned an unreadable response (HTTP ${response.status}).`);
+        }
+        if (!response.ok) throw new Error(result.error || `The upload service returned HTTP ${response.status}.`);
+        return result;
+      }
+
+      function toBase64(bytes) {
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 32768) {
+          binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 32768, bytes.length)));
+        }
+        return btoa(binary);
+      }
+
+      function supportedFile(file) {
+        return /\.(?:pdf|jpe?g|png|webp)$/i.test(file.name);
+      }
+
+      async function submitFile(file, fileIndex, fileCount) {
+        if (!supportedFile(file)) throw new Error(`${file.name}: choose a PDF, JPG, PNG, or WebP file.`);
+        if (file.size < 5 || file.size > maxFileSize) throw new Error(`${file.name}: each file must be 10 MB or smaller.`);
+        const start = await request("public-upload-start", {
+          programPath: selects[3].value,
+          category: document.getElementById("category").value,
+          fileName: file.name,
+          fileSize: file.size,
+          website: document.getElementById("website").value
+        });
+        const chunks = [];
+        for (let offset = 0, index = 0; offset < file.size; offset += start.chunkBytes, index += 1) {
+          setStatus(`Uploading file ${fileIndex + 1} of ${fileCount}: ${file.name} · part ${index + 1} of ${start.chunkCount}…`);
+          const bytes = new Uint8Array(await file.slice(offset, Math.min(offset + start.chunkBytes, file.size)).arrayBuffer());
+          const result = await request("public-upload-chunk", {
+            ticket: start.ticket,
+            index,
+            content: toBase64(bytes)
+          });
+          chunks.push(result);
+        }
+        setStatus(`Sending ${file.name} to the review inbox…`);
+        await request("public-upload-finish", { ticket: start.ticket, chunks });
+      }
+
+      selects.forEach((select, index) => {
+        select.addEventListener("change", () => {
+          resetFrom(index + 1);
+          if (select.value && index < selects.length - 1) loadFolders(index + 1);
+          updateSubmitButton();
+        });
+      });
+
+      fileInput.addEventListener("change", updateSubmitButton);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const files = Array.from(fileInput.files);
+        if (!selects[3].value || files.length === 0) {
+          setStatus("Choose a programme and at least one file.", "error");
+          return;
+        }
+        if (files.length > maxFiles) {
+          setStatus(`Choose no more than ${maxFiles} files at once.`, "error");
+          return;
+        }
+        busy = true;
+        updateSubmitButton();
+        const completed = [];
+        try {
+          for (let index = 0; index < files.length; index += 1) {
+            await submitFile(files[index], index, files.length);
+            completed.push(files[index].name);
+          }
+          fileInput.value = "";
+          setStatus(`Thanks! ${completed.length} file(s) have been sent to the review inbox. They are not published on the site automatically.`, "success");
+        } catch (error) {
+          const partial = completed.length
+            ? `${completed.length} file(s) were accepted before this issue.\n`
+            : "";
+          setStatus(`${partial}${error.message}`, "error");
+        } finally {
+          busy = false;
+          updateSubmitButton();
+        }
+      });
+
+      loadFolders(0);
+    })();
+  </script>
+</body>
+</html>

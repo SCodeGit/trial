@@ -88,12 +88,6 @@
       .file-row, .contributor-list li { align-items: flex-start; flex-direction: column; }
     }
   </style>
-
-<!-- Vercel Web Analytics -->
-<script>
-  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-</script>
-<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
   <header>
@@ -333,7 +327,7 @@
       function folderOptions(select, items, label) {
         select.replaceChildren(new Option(`Select ${label}`, ""));
         items.filter((item) =>
-          item.type === "dir" && !(select === selectors[0] && item.name.toLowerCase() === "api")
+          item.type === "dir" && !(select === selectors[0] && ["api", "public-submissions"].includes(item.name.toLowerCase()))
         ).forEach((item) => {
           select.add(new Option(item.name, item.path));
         });
