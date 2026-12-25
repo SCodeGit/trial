@@ -2,7 +2,7 @@
 
 ☀️ Empowering Learning Through Past Questions
 
-Welcome to **SCode Coepasco Online**, a digital platform designed to make learning easier for trainees in Colleges of Education.  
+Welcome to **SCode Coepasco**, a digital platform designed to make learning easier for trainees in Colleges of Education.  
 Here, students can access organized past questions in PDF format by selecting their **University, Level, Semester, and Program**.
 
 ---
