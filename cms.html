@@ -81,11 +81,17 @@
     details { margin-top: 20px; }
     summary { cursor: pointer; font-weight: 650; }
     .folder-admin-tools { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e3e8f0; }
+    .review-submission { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+    .review-submission p { margin: 4px 0; }
+    .review-editor { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e3e8f0; }
+    .review-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .review-actions button { width: auto; min-width: 150px; }
     @media (max-width: 640px) {
       .grid { grid-template-columns: 1fr; gap: 0; }
       .invite-output { align-items: stretch; flex-direction: column; }
       .brand { align-items: flex-start; }
-      .file-row, .contributor-list li { align-items: flex-start; flex-direction: column; }
+      .file-row, .contributor-list li, .review-submission { align-items: flex-start; flex-direction: column; }
+      .review-actions button { width: 100%; }
     }
   </style>
 </head>
@@ -147,6 +153,58 @@
       <button id="clear-contributors" class="secondary" type="button">Clear all contributor access</button>
       <p class="hint">Clearing signs out everyone and cancels unused invite codes. You will need to issue new invites.</p>
       <p id="admin-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="review-inbox" class="card hidden" aria-labelledby="review-title">
+      <h2 id="review-title">Review public submissions</h2>
+      <p class="hint">Open each file, check its details, correct the destination or filename if needed, then approve it into the question library. Rejected files are removed from the current branch; earlier versions may remain in GitHub history.</p>
+      <div class="grid">
+        <button id="refresh-review-inbox" class="secondary" type="button">Refresh inbox</button>
+        <div class="grid">
+          <button id="previous-review-page" class="secondary" type="button" disabled>Previous</button>
+          <button id="next-review-page" class="secondary" type="button" disabled>Next</button>
+        </div>
+      </div>
+      <p id="review-page-status" class="hint"></p>
+      <p id="review-inbox-status" class="status" role="status" aria-live="polite"></p>
+      <ul id="review-submission-list" class="file-list"><li class="hint">Sign in as administrator to load submissions.</li></ul>
+      <div id="review-editor" class="review-editor hidden">
+        <h3 id="review-editor-title">Sort this submission</h3>
+        <p id="review-submitted-details" class="hint"></p>
+        <p><a id="review-file-link" target="_blank" rel="noopener noreferrer">Open submitted file</a></p>
+        <div class="grid">
+          <div>
+            <label for="review-university">University</label>
+            <select id="review-university" disabled><option value="">Select University</option></select>
+          </div>
+          <div>
+            <label for="review-level">Level</label>
+            <select id="review-level" disabled><option value="">Select Level</option></select>
+          </div>
+          <div>
+            <label for="review-semester">Semester</label>
+            <select id="review-semester" disabled><option value="">Select Semester</option></select>
+          </div>
+          <div>
+            <label for="review-program">Program / department</label>
+            <select id="review-program" disabled><option value="">Select Program</option></select>
+          </div>
+        </div>
+        <label for="review-category">Question type</label>
+        <select id="review-category">
+          <option value="exam">Exam</option>
+          <option value="quiz">Quiz</option>
+        </select>
+        <label for="review-file-name">Filename</label>
+        <input id="review-file-name" maxlength="180">
+        <p class="hint">Keep the file extension unchanged (for example, .pdf).</p>
+        <div class="review-actions">
+          <button id="approve-review" type="button" disabled>Approve and add to site</button>
+          <button id="reject-review" class="secondary" type="button">Reject</button>
+          <button id="cancel-review" class="secondary" type="button">Cancel</button>
+        </div>
+        <p id="review-editor-status" class="status" role="status" aria-live="polite"></p>
+      </div>
     </section>
 
     <section id="workspace" class="card hidden" aria-labelledby="structure-title">
@@ -224,6 +282,11 @@
       const branch = "main";
       const maxFileSize = 10 * 1024 * 1024;
       const targetPdfSize = 3 * 1024 * 1024;
+      const nonUniversityRootFolders = new Set([
+        "ai-answers", "ai-index", "api", "build", "coverage", "dist", "docs", "lib",
+        "node_modules", "public", "public-submissions", "scripts", "script", "test",
+        "tests", "vendor"
+      ]);
       let pdfJsModulePromise = null;
       const accessForms = document.getElementById("auth-forms");
       const sessionState = document.getElementById("session-state");
@@ -237,11 +300,23 @@
       const preparedFilesLabel = document.getElementById("prepared-files");
       const adminPdfNote = document.getElementById("admin-pdf-note");
       const adminPanel = document.getElementById("admin-panel");
+      const reviewInbox = document.getElementById("review-inbox");
+      const reviewInboxStatus = document.getElementById("review-inbox-status");
+      const reviewPageStatus = document.getElementById("review-page-status");
+      const reviewSubmissionList = document.getElementById("review-submission-list");
+      const reviewEditor = document.getElementById("review-editor");
+      const reviewEditorStatus = document.getElementById("review-editor-status");
       const folderAdminTools = document.getElementById("folder-admin-tools");
       const workspace = document.getElementById("workspace");
       const uploadCard = document.getElementById("upload-card");
       const selectors = ["university", "level", "semester", "program"]
         .map((id) => document.getElementById(id));
+      const reviewSelectors = ["review-university", "review-level", "review-semester", "review-program"]
+        .map((id) => document.getElementById(id));
+      const reviewCategory = document.getElementById("review-category");
+      const reviewFileName = document.getElementById("review-file-name");
+      const approveReviewButton = document.getElementById("approve-review");
+      const rejectReviewButton = document.getElementById("reject-review");
       const fileList = document.getElementById("file-list");
       const fileInput = document.getElementById("pdf-files");
       const photoInput = document.getElementById("photo-files");
@@ -258,6 +333,10 @@
       let preparedPhotoFiles = [];
       let photoBusy = false;
       let busy = false;
+      let reviewPage = 0;
+      let reviewPageCount = 1;
+      let currentReviewSubmission = null;
+      let reviewBusy = false;
 
       function setStatus(element, message, kind) {
         element.textContent = message;
@@ -271,9 +350,13 @@
           options.headers = { "Content-Type": "application/json" };
           options.body = JSON.stringify(data || {});
         }
+        const query = new URLSearchParams({ action });
+        if (options.method === "GET" && data && data.page !== undefined) {
+          query.set("page", String(data.page));
+        }
         let response;
         try {
-          response = await fetch(`/api/cms?action=${encodeURIComponent(action)}`, options);
+          response = await fetch(`/api/cms?${query.toString()}`, options);
         } catch {
           throw new Error("Could not reach the secure upload service. Check your connection.");
         }
@@ -326,8 +409,10 @@
 
       function folderOptions(select, items, label) {
         select.replaceChildren(new Option(`Select ${label}`, ""));
+        const universitySelector = select === selectors[0] || select === reviewSelectors[0];
         items.filter((item) =>
-          item.type === "dir" && !(select === selectors[0] && ["api", "public-submissions"].includes(item.name.toLowerCase()))
+          item.type === "dir" && !(universitySelector &&
+            (item.name.startsWith(".") || nonUniversityRootFolders.has(item.name.toLowerCase())))
         ).forEach((item) => {
           select.add(new Option(item.name, item.path));
         });
@@ -553,6 +638,180 @@
         displayContributors(result.contributors);
       }
 
+      function displayPublicSubmissions(submissions) {
+        reviewSubmissionList.replaceChildren();
+        if (submissions.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "hint";
+          empty.textContent = "No pending public submissions.";
+          reviewSubmissionList.append(empty);
+          return;
+        }
+        submissions.forEach((submission) => {
+          const item = document.createElement("li");
+          item.className = "review-submission";
+          const details = document.createElement("div");
+          const fileName = document.createElement("strong");
+          fileName.textContent = submission.fileName;
+          const location = document.createElement("p");
+          location.textContent = `${submission.college} · ${submission.level} · ${submission.semester} · ${submission.program} · ${submission.category === "quiz" ? "Quiz" : "Exam"}`;
+          const submittedAt = document.createElement("p");
+          const parsedDate = submission.submittedAt ? Date.parse(submission.submittedAt) : NaN;
+          submittedAt.className = "hint";
+          submittedAt.textContent = Number.isFinite(parsedDate)
+            ? `Submitted ${new Date(parsedDate).toLocaleString()}`
+            : "Submission date unavailable";
+          const link = document.createElement("a");
+          link.href = submission.fileUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Open file";
+          const review = document.createElement("button");
+          review.type = "button";
+          review.textContent = "Review and sort";
+          review.addEventListener("click", () => openPublicSubmission(submission));
+          details.append(fileName, location, submittedAt, link);
+          item.append(details, review);
+          reviewSubmissionList.append(item);
+        });
+      }
+
+      async function loadPublicSubmissions(page) {
+        const requestedPage = Number.isInteger(page) ? page : reviewPage;
+        setStatus(reviewInboxStatus, "Loading public submissions…");
+        try {
+          const result = await cmsRequest("list-public-submissions", { page: requestedPage }, "GET");
+          reviewPage = result.page;
+          reviewPageCount = result.pageCount;
+          displayPublicSubmissions(result.submissions);
+          reviewPageStatus.textContent = `${result.total} pending submission(s) · Page ${reviewPage + 1} of ${reviewPageCount}`;
+          document.getElementById("previous-review-page").disabled = reviewPage <= 0;
+          document.getElementById("next-review-page").disabled = reviewPage >= reviewPageCount - 1;
+          setStatus(reviewInboxStatus, "");
+        } catch (error) {
+          setStatus(reviewInboxStatus, error.message, "error");
+          throw error;
+        }
+      }
+
+      function resetReviewFrom(index) {
+        const labels = ["University", "Level", "Semester", "Program"];
+        for (let i = index; i < reviewSelectors.length; i += 1) {
+          reviewSelectors[i].replaceChildren(new Option(`Select ${labels[i]}`, ""));
+          reviewSelectors[i].disabled = true;
+        }
+        updateReviewActionButtons();
+      }
+
+      async function loadReviewFolders(index) {
+        const parentPath = index === 0 ? "" : reviewSelectors[index - 1].value;
+        const labels = ["University", "Level", "Semester", "Program"];
+        try {
+          folderOptions(reviewSelectors[index], await listFolder(parentPath), labels[index]);
+        } catch (error) {
+          setStatus(reviewEditorStatus, error.message, "error");
+          throw error;
+        }
+      }
+
+      function updateReviewActionButtons() {
+        approveReviewButton.disabled = reviewBusy || !currentReviewSubmission ||
+          !reviewSelectors[3].value || !reviewFileName.value.trim();
+        rejectReviewButton.disabled = reviewBusy || !currentReviewSubmission;
+        document.getElementById("cancel-review").disabled = reviewBusy;
+        reviewCategory.disabled = reviewBusy;
+        reviewFileName.disabled = reviewBusy;
+      }
+
+      async function openPublicSubmission(submission) {
+        currentReviewSubmission = submission;
+        reviewEditor.classList.remove("hidden");
+        document.getElementById("review-editor-title").textContent = `Review: ${submission.fileName}`;
+        document.getElementById("review-submitted-details").textContent =
+          `Submitted location: ${submission.college} / ${submission.level} / ${submission.semester} / ${submission.program} · ${submission.category === "quiz" ? "Quiz" : "Exam"}`;
+        const fileLink = document.getElementById("review-file-link");
+        fileLink.href = submission.fileUrl;
+        fileLink.textContent = `Open ${submission.fileName}`;
+        reviewCategory.value = submission.category;
+        reviewFileName.value = submission.fileName;
+        reviewSelectors.forEach((select) => {
+          select.replaceChildren(new Option("Loading…", ""));
+          select.disabled = true;
+        });
+        updateReviewActionButtons();
+        const destinationParts = [submission.college, submission.level, submission.semester, submission.program];
+        try {
+          await loadReviewFolders(0);
+          for (let index = 0; index < reviewSelectors.length; index += 1) {
+            const select = reviewSelectors[index];
+            const option = Array.from(select.options).find((candidate) =>
+              candidate.value && candidate.textContent.trim().toLowerCase() === destinationParts[index].trim().toLowerCase()
+            );
+            if (!option) {
+              setStatus(reviewEditorStatus, "The submitted location could not be matched. Choose the correct folders below.", "error");
+              return;
+            }
+            select.value = option.value;
+            if (index < reviewSelectors.length - 1) await loadReviewFolders(index + 1);
+          }
+          setStatus(reviewEditorStatus, "Check the file, destination, and filename before approving.");
+          updateReviewActionButtons();
+        } catch (error) {
+          setStatus(reviewEditorStatus, error.message, "error");
+        }
+      }
+
+      async function finishPublicReview(action) {
+        if (!currentReviewSubmission) return;
+        const approving = action === "approve-public-submission";
+        const programPath = reviewSelectors[3].value;
+        const newFileName = reviewFileName.value.trim();
+        if (approving && (!programPath || !newFileName)) {
+          setStatus(reviewEditorStatus, "Choose a destination and enter a filename.", "error");
+          return;
+        }
+        const destination = approving
+          ? `\n\nDestination: ${programPath} (${reviewCategory.value})\nFilename: ${newFileName}`
+          : "";
+        const message = approving
+          ? `Approve and publish "${currentReviewSubmission.fileName}"?${destination}\n\nThe file will be removed from the review inbox.`
+          : `Reject "${currentReviewSubmission.fileName}" and remove it from the review inbox? Earlier versions may remain in GitHub history.`;
+        if (!window.confirm(message)) return;
+        reviewBusy = true;
+        updateReviewActionButtons();
+        setStatus(reviewEditorStatus, approving ? "Moving the question into the library…" : "Removing the submission…");
+        let result;
+        try {
+          result = await cmsRequest(action, {
+            submissionId: currentReviewSubmission.id,
+            ...(approving ? {
+              programPath,
+              category: reviewCategory.value,
+              newFileName
+            } : {})
+          });
+        } catch (error) {
+          setStatus(reviewEditorStatus, error.message, "error");
+          reviewBusy = false;
+          updateReviewActionButtons();
+          return;
+        }
+        const completedFileName = currentReviewSubmission.fileName;
+        currentReviewSubmission = null;
+        reviewEditor.classList.add("hidden");
+        reviewBusy = false;
+        updateReviewActionButtons();
+        reviewPage = 0;
+        try {
+          await loadPublicSubmissions(0);
+          setStatus(reviewInboxStatus, approving
+            ? `Approved "${result.fileName}" into ${result.destinationPath}.`
+            : `Rejected "${completedFileName}" and removed it from the current branch.`, "success");
+        } catch (error) {
+          setStatus(reviewInboxStatus, `The action completed, but the inbox could not be refreshed: ${error.message}`, "error");
+        }
+      }
+
       async function revokeContributor(contributor) {
         if (!window.confirm(`Revoke upload access for ${contributor.name}?`)) return;
         setStatus(adminStatus, `Revoking ${contributor.name}…`);
@@ -595,11 +854,12 @@
         accessForms.classList.add("hidden");
         sessionState.classList.remove("hidden");
         sessionLabel.textContent = role === "admin"
-          ? "Signed in as administrator. You can issue invites, revoke contributors, manage folders, and manage PDFs."
+          ? "Signed in as administrator. You can review public submissions, manage folders, and manage contributors."
           : contributorName
             ? `Signed in as ${contributorName}. Uploads are published immediately; you can rename your own PDFs.`
             : "Contributor session active. Uploads are published immediately; ask the administrator for a fresh invite to use named session features.";
         adminPanel.classList.toggle("hidden", role !== "admin");
+        reviewInbox.classList.toggle("hidden", role !== "admin");
         adminPdfNote.classList.toggle("hidden", role !== "admin");
         workspace.classList.remove("hidden");
         updateAdminFolderTools();
@@ -607,6 +867,7 @@
         loadFolders(0);
         if (role === "admin") {
           loadContributors().catch((error) => setStatus(adminStatus, error.message, "error"));
+          loadPublicSubmissions(0).catch((error) => setStatus(reviewInboxStatus, error.message, "error"));
         }
       }
 
@@ -1051,6 +1312,9 @@
         workspace.classList.add("hidden");
         uploadCard.classList.add("hidden");
         adminPanel.classList.add("hidden");
+        reviewInbox.classList.add("hidden");
+        reviewEditor.classList.add("hidden");
+        currentReviewSubmission = null;
         adminPdfNote.classList.add("hidden");
         sessionState.classList.add("hidden");
         accessForms.classList.remove("hidden");
@@ -1077,6 +1341,20 @@
         });
       });
 
+      reviewSelectors.forEach((select, index) => {
+        select.addEventListener("change", async () => {
+          resetReviewFrom(index + 1);
+          if (select.value && index < reviewSelectors.length - 1) {
+            try {
+              await loadReviewFolders(index + 1);
+            } catch (error) {
+              setStatus(reviewEditorStatus, error.message, "error");
+            }
+          }
+          updateReviewActionButtons();
+        });
+      });
+
       questionType.addEventListener("change", async () => {
         if (selectors[3].value) {
           setStatus(structureStatus, `Loading ${questionType.value === "quiz" ? "Quiz" : "Exam"} PDFs…`);
@@ -1095,6 +1373,25 @@
       document.getElementById("clear-contributors").addEventListener("click", clearContributors);
       document.getElementById("logout").addEventListener("click", signOut);
       document.getElementById("create-folder").addEventListener("click", createFolder);
+      document.getElementById("refresh-review-inbox").addEventListener("click", () => {
+        loadPublicSubmissions(reviewPage).catch((error) => setStatus(reviewInboxStatus, error.message, "error"));
+      });
+      document.getElementById("previous-review-page").addEventListener("click", () => {
+        if (reviewPage > 0) loadPublicSubmissions(reviewPage - 1).catch((error) => setStatus(reviewInboxStatus, error.message, "error"));
+      });
+      document.getElementById("next-review-page").addEventListener("click", () => {
+        if (reviewPage < reviewPageCount - 1) loadPublicSubmissions(reviewPage + 1).catch((error) => setStatus(reviewInboxStatus, error.message, "error"));
+      });
+      document.getElementById("approve-review").addEventListener("click", () => finishPublicReview("approve-public-submission"));
+      document.getElementById("reject-review").addEventListener("click", () => finishPublicReview("reject-public-submission"));
+      document.getElementById("cancel-review").addEventListener("click", () => {
+        currentReviewSubmission = null;
+        reviewEditor.classList.add("hidden");
+        setStatus(reviewEditorStatus, "");
+        updateReviewActionButtons();
+      });
+      reviewCategory.addEventListener("change", updateReviewActionButtons);
+      reviewFileName.addEventListener("input", updateReviewActionButtons);
       document.getElementById("upload").addEventListener("click", uploadFiles);
       document.getElementById("pdf-files").addEventListener("change", updateUploadButton);
       document.getElementById("photo-files").addEventListener("change", updateUploadButton);
