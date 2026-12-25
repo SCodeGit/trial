@@ -8,10 +8,15 @@ const BRANCH = process.env.CMS_GITHUB_BRANCH || "main";
 const INVITE_FILE = ".cms-invites.json";
 const FILE_OWNERS_FILE = ".cms-file-owners.json";
 const SESSION_COOKIE = "scode_cms_session";
+const PUBLIC_UPLOAD_COOKIE = "scode_public_upload";
 const SESSION_MAX_AGE = 14 * 24 * 60 * 60;
 const ADMIN_MAX_AGE = 8 * 60 * 60;
+const PUBLIC_UPLOAD_SESSION_MAX_AGE = 2 * 60 * 60;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
+const PUBLIC_SUBMISSIONS_ROOT = "public-submissions";
+const PUBLIC_UPLOAD_RATE_WINDOW_MS = 60 * 60 * 1000;
+const PUBLIC_UPLOAD_MAX_PER_WINDOW = 8;
 const GITHUB_API = "https://api.github.com";
 
 function respond(res, status, value) {
@@ -91,6 +96,75 @@ function checkOrigin(req) {
   if (origin !== expected) {
     throw new Error("This request must come from the CMS website.");
   }
+}
+
+function checkPublicUploadOrigin(req) {
+  const origin = req.headers.origin;
+  const forwardedHost = req.headers["x-forwarded-host"] || req.headers.host;
+  const expected = process.env.CMS_SITE_ORIGIN || `https://${forwardedHost}`;
+  if (!origin || origin !== expected) {
+    const error = new Error("Open the public upload page on the SCode Past Questions website to submit files.");
+    error.status = 403;
+    throw error;
+  }
+}
+
+function readPublicUploadSession(req) {
+  const cookieHeader = req.headers.cookie || "";
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${PUBLIC_UPLOAD_COOKIE}=([^;]+)`));
+  if (!match) return null;
+  const parts = match[1].split(".");
+  if (parts.length !== 2 || !safeEqual(parts[1], hmac(sessionSecret(), parts[0]))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    if (typeof data.nonce !== "string" || data.expiresAt <= Date.now()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function setPublicUploadSession(res) {
+  const maxAge = PUBLIC_UPLOAD_SESSION_MAX_AGE;
+  const session = {
+    nonce: crypto.randomBytes(16).toString("base64url"),
+    expiresAt: Date.now() + maxAge * 1000
+  };
+  const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
+  res.setHeader(
+    "Set-Cookie",
+    `${PUBLIC_UPLOAD_COOKIE}=${payload}.${hmac(sessionSecret(), payload)}; Path=/api/cms; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`
+  );
+  return session;
+}
+
+function checkPublicUploadRateLimit(req) {
+  if (!globalThis.__scodePublicUploadAttempts) {
+    globalThis.__scodePublicUploadAttempts = new Map();
+  }
+  const attempts = globalThis.__scodePublicUploadAttempts;
+  const forwardedFor = req.headers["x-forwarded-for"];
+  const clientIp = typeof forwardedFor === "string" ? forwardedFor.split(",")[0].trim() : "unknown";
+  const key = hmac(sessionSecret(), `public-upload:${clientIp || "unknown"}`);
+  const now = Date.now();
+  for (const [fingerprint, timestamps] of attempts) {
+    const recent = timestamps.filter((timestamp) => now - timestamp < PUBLIC_UPLOAD_RATE_WINDOW_MS);
+    if (recent.length) attempts.set(fingerprint, recent);
+    else attempts.delete(fingerprint);
+  }
+  const recent = attempts.get(key) || [];
+  if (recent.length >= PUBLIC_UPLOAD_MAX_PER_WINDOW) {
+    const error = new Error("Too many files submitted from this connection. Please try again later.");
+    error.status = 429;
+    throw error;
+  }
+  if (!attempts.has(key) && attempts.size >= 5000) {
+    const error = new Error("Public uploads are temporarily busy. Please try again later.");
+    error.status = 503;
+    throw error;
+  }
+  recent.push(now);
+  attempts.set(key, recent);
 }
 
 function githubPath(path) {
@@ -383,6 +457,46 @@ function makeUploadTicket(session, upload) {
   return `${payload}.${hmac(sessionSecret(), payload)}`;
 }
 
+function makePublicUploadTicket(session, upload) {
+  const payload = Buffer.from(JSON.stringify({
+    ...upload,
+    sessionNonce: session.nonce,
+    expiresAt: Date.now() + 60 * 60 * 1000
+  })).toString("base64url");
+  return `${payload}.${hmac(sessionSecret(), payload)}`;
+}
+
+function readPublicUploadTicket(ticket, session) {
+  if (typeof ticket !== "string") throw new Error("The upload session is missing. Start the upload again.");
+  const parts = ticket.split(".");
+  if (parts.length !== 2 || !safeEqual(parts[1], hmac(sessionSecret(), parts[0]))) {
+    throw new Error("The upload session is invalid. Start the upload again.");
+  }
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+  } catch {
+    throw new Error("The upload session is invalid. Start the upload again.");
+  }
+  const programSegments = typeof data.programPath === "string" ? data.programPath.split("/") : [];
+  if (data.sessionNonce !== session.nonce || data.expiresAt <= Date.now() ||
+      data.purpose !== "public-submission" ||
+      typeof data.uploadId !== "string" || !/^[0-9a-f-]{36}$/.test(data.uploadId) ||
+      typeof data.submissionId !== "string" || !/^[0-9a-f-]{36}$/.test(data.submissionId) ||
+      !Number.isInteger(data.fileSize) || data.fileSize < 5 || data.fileSize > MAX_UPLOAD_BYTES ||
+      !["exam", "quiz"].includes(data.category) ||
+      programSegments.length !== 4 || programSegments.some((segment) =>
+        !segment || segment === "." || segment === ".." ||
+        segment.trim() !== segment || /[\u0000-\u001f\\]/.test(segment)
+      ) ||
+      !Number.isInteger(data.chunkCount) ||
+      data.chunkCount !== Math.ceil(data.fileSize / UPLOAD_CHUNK_BYTES)) {
+    throw new Error("The upload session expired. Start the upload again.");
+  }
+  validateFileName(data.fileName);
+  return data;
+}
+
 function readUploadTicket(ticket, session) {
   if (typeof ticket !== "string") throw new Error("The upload session is missing. Start the upload again.");
   const parts = ticket.split(".");
@@ -413,6 +527,43 @@ function encryptUploadChunk(upload, index, content) {
   cipher.setAAD(Buffer.from(`${upload.uploadId}:${index}:${upload.fileSize}`));
   const encrypted = Buffer.concat([cipher.update(content), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+}
+
+async function storePublicUploadChunk(upload, index, content) {
+  if (!globalThis.__scodePublicUploadChunkCache) {
+    globalThis.__scodePublicUploadChunkCache = new Map();
+  }
+  const cache = globalThis.__scodePublicUploadChunkCache;
+  const now = Date.now();
+  for (const [key, entry] of cache) {
+    if (entry.expiresAt <= now) cache.delete(key);
+  }
+  const key = `${upload.uploadId}:${index}`;
+  const cached = cache.get(key);
+  if (cached) return cached.promise;
+  if (cache.size >= 20000) {
+    const error = new Error("Public uploads are temporarily busy. Please try again later.");
+    error.status = 503;
+    throw error;
+  }
+  const promise = (async () => {
+    const encrypted = encryptUploadChunk(upload, index, content);
+    const blob = await githubApiRequest(
+      `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/git/blobs`,
+      "POST",
+      { content: encrypted.toString("base64"), encoding: "base64" }
+    );
+    return { index, sha: blob.sha };
+  })();
+  cache.set(key, { promise, expiresAt: now + 60 * 60 * 1000 });
+  try {
+    const result = await promise;
+    cache.set(key, { promise: Promise.resolve(result), expiresAt: now + 60 * 60 * 1000 });
+    return result;
+  } catch (error) {
+    cache.delete(key);
+    throw error;
+  }
 }
 
 function decryptUploadChunk(upload, index, encrypted) {
@@ -681,6 +832,133 @@ async function handleAction(req, res, action) {
     }
     const commit = await commitGitTree(`Delete past question: ${body.fileName}`, entries);
     return respond(res, 200, { fileName: body.fileName, commit: commit.sha });
+  }
+
+  if (action === "public-upload-start") {
+    checkPublicUploadOrigin(req);
+    if (typeof body.website === "string" && body.website.trim()) {
+      return respond(res, 400, { error: "The upload request could not be accepted." });
+    }
+    const programPath = body.programPath;
+    validatePath(programPath, 4);
+    const category = body.category;
+    if (!["exam", "quiz"].includes(category)) {
+      return respond(res, 400, { error: "Choose Exam or Quiz as the upload category." });
+    }
+    validateFileName(body.fileName);
+    if (!Number.isInteger(body.fileSize) || body.fileSize < 5 || body.fileSize > MAX_UPLOAD_BYTES) {
+      return respond(res, 413, { error: "Each uploaded file must be 10 MB or smaller." });
+    }
+    checkPublicUploadRateLimit(req);
+    const program = await githubRequest(programPath, "GET");
+    if (!Array.isArray(program)) throw new Error("The selected Program folder no longer exists.");
+    const session = readPublicUploadSession(req) || setPublicUploadSession(res);
+    const fileSize = body.fileSize;
+    const chunkCount = Math.ceil(fileSize / UPLOAD_CHUNK_BYTES);
+    const ticket = makePublicUploadTicket(session, {
+      purpose: "public-submission",
+      uploadId: crypto.randomUUID(),
+      submissionId: crypto.randomUUID(),
+      programPath,
+      category,
+      fileName: body.fileName,
+      fileSize,
+      chunkCount
+    });
+    return respond(res, 200, { ticket, chunkBytes: UPLOAD_CHUNK_BYTES, chunkCount });
+  }
+
+  if (action === "public-upload-chunk") {
+    checkPublicUploadOrigin(req);
+    const session = readPublicUploadSession(req);
+    if (!session) {
+      const error = new Error("The public upload session expired. Start the upload again.");
+      error.status = 401;
+      throw error;
+    }
+    const upload = readPublicUploadTicket(body.ticket, session);
+    const index = body.index;
+    if (!Number.isInteger(index) || index < 0 || index >= upload.chunkCount) {
+      return respond(res, 400, { error: "The upload chunk number is invalid." });
+    }
+    if (typeof body.content !== "string" ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.content)) {
+      return respond(res, 400, { error: "The upload chunk could not be read." });
+    }
+    const content = Buffer.from(body.content, "base64");
+    if (content.length !== expectedChunkSize(upload, index)) {
+      return respond(res, 400, { error: "The upload chunk has an unexpected size." });
+    }
+    const chunk = await storePublicUploadChunk(upload, index, content);
+    return respond(res, 201, chunk);
+  }
+
+  if (action === "public-upload-finish") {
+    checkPublicUploadOrigin(req);
+    const session = readPublicUploadSession(req);
+    if (!session) {
+      const error = new Error("The public upload session expired. Start the upload again.");
+      error.status = 401;
+      throw error;
+    }
+    const upload = readPublicUploadTicket(body.ticket, session);
+    if (!Array.isArray(body.chunks) || body.chunks.length !== upload.chunkCount ||
+        body.chunks.some((chunk, index) =>
+          !chunk || chunk.index !== index || typeof chunk.sha !== "string" || !/^[a-f0-9]{40}$/i.test(chunk.sha)
+        )) {
+      return respond(res, 400, { error: "The uploaded chunks are incomplete or invalid." });
+    }
+    const contentChunks = await Promise.all(body.chunks.map(async (chunk, index) => {
+      const blob = await githubApiRequest(
+        `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}/git/blobs/${chunk.sha}`,
+        "GET"
+      );
+      if (blob.encoding !== "base64" || typeof blob.content !== "string") {
+        throw new Error("GitHub returned an invalid temporary upload chunk.");
+      }
+      const encrypted = Buffer.from(blob.content.replace(/\s/g, ""), "base64");
+      const content = decryptUploadChunk(upload, index, encrypted);
+      if (content.length !== expectedChunkSize(upload, index)) {
+        throw new Error("A temporary upload chunk has an unexpected size.");
+      }
+      return content;
+    }));
+    const content = Buffer.concat(contentChunks, upload.fileSize);
+    if (content.length !== upload.fileSize || !validFileSignature(upload.fileName, content)) {
+      return respond(res, 400, { error: "The file content does not match its PDF or image filename." });
+    }
+    const submissionPath = `${PUBLIC_SUBMISSIONS_ROOT}/${upload.submissionId}`;
+    const filePath = `${submissionPath}/${upload.fileName}`;
+    try {
+      const existingSubmission = await githubRequest(submissionPath, "GET");
+      if (Array.isArray(existingSubmission) && existingSubmission.length) {
+        return respond(res, 409, { error: "This submission has already been received." });
+      }
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+    const segments = upload.programPath.split("/");
+    const metadata = {
+      submittedAt: new Date().toISOString(),
+      college: segments[0],
+      level: segments[1],
+      semester: segments[2],
+      program: segments[3],
+      category: upload.category,
+      fileName: upload.fileName
+    };
+    const fileBlob = await createGitBlob(content);
+    const metadataBlob = await createGitBlob(JSON.stringify(metadata, null, 2));
+    const commit = await commitGitTree(`Public past question submission: ${upload.submissionId}`, [
+      { path: filePath, mode: "100644", type: "blob", sha: fileBlob.sha },
+      { path: `${submissionPath}/submission.json`, mode: "100644", type: "blob", sha: metadataBlob.sha }
+    ]);
+    return respond(res, 201, {
+      submissionId: upload.submissionId,
+      fileName: upload.fileName,
+      commit: commit.sha,
+      published: false
+    });
   }
 
   if (action === "upload-start") {
