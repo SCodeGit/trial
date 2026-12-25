@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "failures": [
+    {
+      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2024 inclusive school base enquiry.pdf",
+      "name": "2024 inclusive school base enquiry.pdf",
+      "sha": "d3f5a12faa99758192ecc4ed3fc22c9249232e86",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-25T22:50:15.521Z",
+      "lastAttemptRun": "51859944267-1",
+      "error": "This PDF is invalid or encrypted and could not be watermarked."
+    },
+    {
+      "path": "university of Ghana(UG)/level 200/sem 1/Music and RME/2025  music composition.pdf",
+      "name": "2025  music composition.pdf",
+      "sha": "d3f5a12faa99758192ecc4ed3fc22c9249232e86",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-25T22:50:15.525Z",
+      "lastAttemptRun": "51859944267-1",
+      "error": "This PDF is invalid or encrypted and could not be watermarked."
+    }
+  ]
+}
