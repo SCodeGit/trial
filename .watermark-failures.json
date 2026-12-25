@@ -27,6 +27,33 @@
       "lastAttemptAt": "2026-12-25T22:53:53.624Z",
       "lastAttemptRun": "51859944267-1",
       "error": "This PDF is invalid or encrypted and could not be watermarked."
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2022 Clothing and Textile.pdf",
+      "name": "2022 Clothing and Textile.pdf",
+      "sha": "325e84b1a7ae4afa038264d0e7fd0fa035bcae8a",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-25T22:56:26.796Z",
+      "lastAttemptRun": "51859944267-1",
+      "error": "This PDF is invalid or encrypted and could not be watermarked."
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2022 Food and Nutrition.pdf",
+      "name": "2022 Food and Nutrition.pdf",
+      "sha": "c9b00e65d35ca7896810d6d40eecc791d63ae6fb",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-25T22:56:27.223Z",
+      "lastAttemptRun": "51859944267-1",
+      "error": "This PDF is invalid or encrypted and could not be watermarked."
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2023 Food and Nutrition.pdf",
+      "name": "2023 Food and Nutrition.pdf",
+      "sha": "35e8ebc6e01bd3e28d953dfbc529657a5aecdbfb",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-25T22:56:27.589Z",
+      "lastAttemptRun": "51859944267-1",
+      "error": "This PDF is invalid or encrypted and could not be watermarked."
     }
   ]
 }
