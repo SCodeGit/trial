@@ -18,6 +18,15 @@
       "lastAttemptAt": "2026-12-25T22:50:15.525Z",
       "lastAttemptRun": "51859944267-1",
       "error": "This PDF is invalid or encrypted and could not be watermarked."
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2023 English Curriculum.pdf",
+      "name": "2023 English Curriculum.pdf",
+      "sha": "97d61f2e37cf0023af8e5b9ba857a3227084d0f7",
+      "attempts": 1,
+      "lastAttemptAt": "2026-12-25T22:53:53.624Z",
+      "lastAttemptRun": "51859944267-1",
+      "error": "This PDF is invalid or encrypted and could not be watermarked."
     }
   ]
 }

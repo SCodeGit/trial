@@ -2185,6 +2185,101 @@
       "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 SPEMD TEEG--TEUP SEMESTER 1 313- 311.pdf",
       "sourceSha": "c64b52ce14209bf0f7ac89633ecb03bb59c65983",
       "sha": "e092ff9158b2e91d43de6576e5e37cc8d295b13a"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 Teaching And Assessing Early Grade Numeracy TEEG 309.pdf",
+      "sourceSha": "62e2400bbe91c0805e4267a9d25d682693083871",
+      "sha": "c9f2fb4320d24d4a75dc998be0b082a26033649c"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 Written Literature Of A Ghanaian Language (Dangme) TEEG 307.pdf",
+      "sourceSha": "98b6ad85598ca0e46e660dada0aefb9917bae379",
+      "sha": "4502f9be578426b1d2b0ea28838221ff84606ea5"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/2026 Written Literature Of A Ghanaian Language (EWE) TEEG 307.pdf",
+      "sourceSha": "4e1a07e4d5edb61066f12f130ed7cb8bd65abc07",
+      "sha": "05921bbcde700023dfcaa1cdbc3c6e0f99eb81d3"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/children's literature TEEG -TEUP  semester 1.  2026 (1).pdf",
+      "sourceSha": "84ca81c26def5f22c8f4ae39c60fe0c1ba631999",
+      "sha": "581d37e840be654848ebc8b0801db9dd57fc2016"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/EARLY GRADE/Written literature of a Ghanaian Language  Fante, TEEG  307.pdf",
+      "sourceSha": "53ee228b83c8ab0a73927ae7a3a2136eb59b3096",
+      "sha": "e129275736c6ab0f88a06c8078b84cce7ce3a8a5"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2022 ENGLISH LANGUAGE CURRICULUM FOR JHS.pdf",
+      "sourceSha": "8a259a50b82ab2d006444be0f67cbf11c4fe0707",
+      "sha": "a41ec3da21d4966f67a04f0878c2bfb3ba22fb0d"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2022 Guidance and Counselling.pdf",
+      "sourceSha": "0bdbd018e3686fe6f4fbac28833e43719bd5d7eb",
+      "sha": "f63ad4aad461f7bf036d9277a57e7bee3081488e"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2023 Guidance and Counselling for JHS.pdf",
+      "sourceSha": "bf235bde6571f18dc33e4225540400c06added5c",
+      "sha": "5abe21c9a650f515f0df8888bfaa628b4198441b"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2024 TEJS 301 GUIDANCE AND COUNSELLING.pdf",
+      "sourceSha": "c053f68c94b369baaf979309a3a9e63d4f730295",
+      "sha": "411a38224421955eb92e8201f06caa3c836c3688"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2024 TEJS 303 CURRICULUM FOR JHS.pdf",
+      "sourceSha": "82f73dcdcc7ea15fcc522992484880b28676586a",
+      "sha": "1e0dcec05686692caac224b37f54e7d0d8622356"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2025 English Curriculum.pdf",
+      "sourceSha": "15c9f950d372ebb9d8946e079f8453bb441adf73",
+      "sha": "1b7e93ca8a76462f7b6a9a48ab480d4c6950b531"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2025 GUIDANCE AND COUNSELLING FOR EARLY GRADE AND JHS.pdf",
+      "sourceSha": "7427f8bfbde6b868e79cb48482f8b538ad7eee8c",
+      "sha": "162740b68cd3eac6cccd19a61da8c5cc56557f2e"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2026 curriculum for upper primary semester 1. TEUP 307.pdf",
+      "sourceSha": "6af20fde380c991df8cb34c0353cda262dcbf587",
+      "sha": "1c78c9f3f2ee4b3fddf16f7662347a61759e26c8"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2026 Guidance and Counseling TEUP 301.pdf",
+      "sourceSha": "7718443341b61c10d3b0e6fcf2adfbb5e979255e",
+      "sha": "8ba6f7d2793f5303cc61331306267e4418d7d995"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GEOGRAPHY AND HISTORY/2022  CURRICULUM STUDIES AND ASSESSMENT IN HISTORY.pdf",
+      "sourceSha": "b916351fd1c3b8d8cb968785fe553316620a1d7c",
+      "sha": "8ded1f52d20d12453b55760409e8047afe9f6422"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GEOGRAPHY AND HISTORY/2022, ECONOMIC HISTORY OF GHANA FROM PRE-COLONIAL TIMES TO THE END OF COLONIAL PERIOD.pdf",
+      "sourceSha": "90ad7cfa8e374cfa371ceed4ab5f4d166662b8ae",
+      "sha": "fc57d0a9c626e85f98d30838b9da77792d610023"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GEOGRAPHY AND HISTORY/2022, REGIONAL GEOGRAPHY OF AFRICA.pdf",
+      "sourceSha": "5d71013c0ec023cc42430cec35b53475cd1d289f",
+      "sha": "9b8cb777e930145eb0520a432c7a6ec5e4cde7a0"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GEOGRAPHY AND HISTORY/2022, WEATHER AND CLIMATE.pdf",
+      "sourceSha": "7be4ac25b93b40f55c231a300e9e805fc0271271",
+      "sha": "6f0398e203b21f08a7b1f9ac92bb0f71973cb261"
+    },
+    {
+      "path": "university of Ghana(UG)/level 300/sem 1/GEOGRAPHY AND HISTORY/2023 TEJS 329 CURRICULUM IN HISTORY.pdf",
+      "sourceSha": "93945659e27122c633b5be781f801ea053316601",
+      "sha": "5d6079a3ae9d136174ac8cf84d05ddf97aada14b"
     }
   ]
 }
