@@ -1,0 +1,74 @@
+name: Watermark past-question PDFs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.pdf"
+      - "**/*.PDF"
+  workflow_dispatch:
+    inputs:
+      batch_size:
+        description: "Maximum number of PDFs to watermark in this run"
+        required: false
+        default: "20"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pdf-watermark
+  cancel-in-progress: false
+
+jobs:
+  watermark:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WATERMARK_SITE_ORIGIN: ${{ vars.WATERMARK_SITE_ORIGIN || 'https://scode-pq.thevaltiss.com' }}
+      BATCH_SIZE: ${{ github.event.inputs.batch_size || '20' }}
+    steps:
+      - name: Check out main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /pnpm-lock.yaml
+            /scripts/pdf-watermark.js
+            /scripts/watermark-pdfs.js
+            /.watermark-manifest.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Watermark a batch of PDFs
+        run: node scripts/watermark-pdfs.js "$BATCH_SIZE"
+
+      - name: Publish watermarked PDFs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse --pathspec-from-file=.watermark-batch-files --pathspec-file-nul
+          git add -- .watermark-manifest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Watermark past-question PDFs"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
