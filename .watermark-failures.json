@@ -2,7 +2,7 @@
   "version": 1,
   "failures": [
     {
-      "path": "university of Ghana(UG)/level 100/sem 1/all programs/2024 inclusive school base enquiry.pdf",
+      "path": "University of Ghana(UG)/Level 100/Semester 1/All Programs/2024 inclusive school base enquiry.pdf",
       "name": "2024 inclusive school base enquiry.pdf",
       "sha": "d3f5a12faa99758192ecc4ed3fc22c9249232e86",
       "attempts": 2,
@@ -11,7 +11,7 @@
       "error": "This PDF is invalid or encrypted and could not be watermarked."
     },
     {
-      "path": "university of Ghana(UG)/level 200/sem 1/Music and RME/2025  music composition.pdf",
+      "path": "University of Ghana(UG)/Level 200/Semester 1/Music and RME/2025  music composition.pdf",
       "name": "2025  music composition.pdf",
       "sha": "d3f5a12faa99758192ecc4ed3fc22c9249232e86",
       "attempts": 2,
@@ -20,7 +20,7 @@
       "error": "This PDF is invalid or encrypted and could not be watermarked."
     },
     {
-      "path": "university of Ghana(UG)/level 300/sem 1/GENERAL COURSE/2023 English Curriculum.pdf",
+      "path": "University of Ghana(UG)/Level 300/Semester 1/General Course/2023 English Curriculum.pdf",
       "name": "2023 English Curriculum.pdf",
       "sha": "97d61f2e37cf0023af8e5b9ba857a3227084d0f7",
       "attempts": 2,
@@ -29,7 +29,7 @@
       "error": "This PDF is invalid or encrypted and could not be watermarked."
     },
     {
-      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2022 Clothing and Textile.pdf",
+      "path": "University of Ghana(UG)/Level 300/Semester 1/TVET and Home Science/2022 Clothing and Textile.pdf",
       "name": "2022 Clothing and Textile.pdf",
       "sha": "325e84b1a7ae4afa038264d0e7fd0fa035bcae8a",
       "attempts": 2,
@@ -38,7 +38,7 @@
       "error": "This PDF is invalid or encrypted and could not be watermarked."
     },
     {
-      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2022 Food and Nutrition.pdf",
+      "path": "University of Ghana(UG)/Level 300/Semester 1/TVET and Home Science/2022 Food and Nutrition.pdf",
       "name": "2022 Food and Nutrition.pdf",
       "sha": "c9b00e65d35ca7896810d6d40eecc791d63ae6fb",
       "attempts": 2,
@@ -47,7 +47,7 @@
       "error": "This PDF is invalid or encrypted and could not be watermarked."
     },
     {
-      "path": "university of Ghana(UG)/level 300/sem 1/TVET/2023 Food and Nutrition.pdf",
+      "path": "University of Ghana(UG)/Level 300/Semester 1/TVET and Home Science/2023 Food and Nutrition.pdf",
       "name": "2023 Food and Nutrition.pdf",
       "sha": "35e8ebc6e01bd3e28d953dfbc529657a5aecdbfb",
       "attempts": 2,
@@ -56,7 +56,7 @@
       "error": "This PDF is invalid or encrypted and could not be watermarked."
     },
     {
-      "path": "university of Ghana(UG)/level 400/sem 2/GEOGRAPHY AND HISTORY/2023 TEJS 428-PHYSICAL GEOGRAPHY.pdf",
+      "path": "University of Ghana(UG)/Level 400/Semester 2/Geography and History/2023 TEJS 428-PHYSICAL GEOGRAPHY.pdf",
       "name": "2023 TEJS 428-PHYSICAL GEOGRAPHY.pdf",
       "sha": "a39f677336853f1ab46867a035c0761ff7ddabf9",
       "attempts": 2,
