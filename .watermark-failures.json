@@ -54,15 +54,6 @@
       "lastAttemptAt": "2026-12-27T23:18:58.969Z",
       "lastAttemptRun": "52187079668-1",
       "error": "This PDF is invalid or encrypted and could not be watermarked."
-    },
-    {
-      "path": "University of Ghana(UG)/Level 400/Semester 2/Geography and History/2023 TEJS 428-PHYSICAL GEOGRAPHY.pdf",
-      "name": "2023 TEJS 428-PHYSICAL GEOGRAPHY.pdf",
-      "sha": "a39f677336853f1ab46867a035c0761ff7ddabf9",
-      "attempts": 4,
-      "lastAttemptAt": "2026-12-27T23:05:25.308Z",
-      "lastAttemptRun": "52185482134-1",
-      "error": "This PDF is invalid or encrypted and could not be watermarked."
     }
   ]
 }
