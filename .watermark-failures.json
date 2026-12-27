@@ -47,15 +47,6 @@
       "error": "This PDF is invalid or encrypted and could not be watermarked."
     },
     {
-      "path": "University of Ghana(UG)/Level 300/Semester 1/TVET and Home Science/2023 Food and Nutrition.pdf",
-      "name": "2023 Food and Nutrition.pdf",
-      "sha": "35e8ebc6e01bd3e28d953dfbc529657a5aecdbfb",
-      "attempts": 4,
-      "lastAttemptAt": "2026-12-27T23:05:25.114Z",
-      "lastAttemptRun": "52185482134-1",
-      "error": "This PDF is invalid or encrypted and could not be watermarked."
-    },
-    {
       "path": "University of Ghana(UG)/Level 400/Semester 2/Geography and History/2023 TEJS 428-PHYSICAL GEOGRAPHY.pdf",
       "name": "2023 TEJS 428-PHYSICAL GEOGRAPHY.pdf",
       "sha": "a39f677336853f1ab46867a035c0761ff7ddabf9",
