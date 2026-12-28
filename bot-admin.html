@@ -1,0 +1,1410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1116">
+  <title>WhatsApp Bot Admin | SCode</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1116;
+      --bg-elev: rgba(17, 25, 33, 0.78);
+      --bg-card: rgba(19, 28, 36, 0.72);
+      --bg-input: rgba(11, 17, 22, 0.85);
+      --bg-hover: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #eef2f6;
+      --text-muted: #93a1b0;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-border: rgba(16, 185, 129, 0.35);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.32);
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --danger-soft: rgba(239, 68, 68, 0.12);
+      --danger-border: rgba(239, 68, 68, 0.35);
+      --radius-lg: 16px;
+      --radius-md: 11px;
+      --radius-sm: 8px;
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-synthesis: none;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 80% 50% at 15% -10%, rgba(16, 185, 129, 0.14), transparent),
+        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(56, 189, 248, 0.08), transparent),
+        var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Bar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      padding: 14px 24px;
+      background: rgba(11, 17, 22, 0.82);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .topbar {
+      width: min(100%, 1320px);
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      border-radius: 12px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #052e16;
+      background: linear-gradient(135deg, #34d399, #10b981);
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.35), inset 0 1px rgba(255, 255, 255, 0.5);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.05rem, 2vw, 1.25rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .topbar a {
+      padding: 8px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.04);
+      text-decoration: none;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .topbar a:hover {
+      background: var(--bg-hover);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    /* Main Container */
+    main {
+      width: min(100% - 36px, 1320px);
+      margin: 24px auto 72px;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+    }
+
+    h3 {
+      margin: 26px 0 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    p {
+      margin: 0 0 12px;
+      line-height: 1.55;
+    }
+
+    .muted, .hint {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .banner-note {
+      margin: 0 0 20px;
+      padding: 13px 16px;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-md);
+      background: rgba(16, 185, 129, 0.05);
+      color: #c7d4df;
+      font-size: 0.88rem;
+    }
+
+    /* Cards & Glassmorphism */
+    .card {
+      margin: 18px 0;
+      padding: clamp(20px, 2.8vw, 28px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      box-shadow: var(--shadow), inset 0 1px rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px 20px;
+    }
+
+    /* Stats / KPIs */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin: 16px 0 22px;
+    }
+
+    .stat {
+      padding: 18px 20px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+    }
+
+    .stat strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat span {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    /* Forms & Controls */
+    label {
+      display: block;
+      margin: 12px 0 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: #d6dfe8;
+    }
+
+    input, select, textarea, button {
+      font: inherit;
+      font-size: 0.92rem;
+      border-radius: var(--radius-sm);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, transform 0.12s ease;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      min-height: 42px;
+      padding: 9px 12px;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      background: var(--bg-input);
+    }
+
+    input::placeholder, textarea::placeholder {
+      color: #5f6e7d;
+    }
+
+    textarea {
+      min-height: 104px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      min-height: 18px;
+      margin: 0 10px 0 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+    }
+
+    .inline-check {
+      display: flex;
+      align-items: center;
+      margin: 12px 0;
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.02);
+      cursor: pointer;
+    }
+
+    .inline-check:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    button {
+      min-height: 40px;
+      padding: 8px 16px;
+      border: 1px solid transparent;
+      color: #052e16;
+      background: var(--accent);
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      background: #34d399;
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    button.secondary:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    button.danger {
+      color: #fecaca;
+      border-color: var(--danger-border);
+      background: var(--danger-soft);
+    }
+
+    button.danger:hover:not(:disabled) {
+      color: #fff;
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    /* Navigation Tabs */
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      margin: 20px 0 18px;
+      padding: 6px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--bg-elev);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      scrollbar-width: none;
+    }
+
+    .tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tabs button {
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 7px 14px;
+      border-radius: 9px;
+      font-size: 0.87rem;
+      font-weight: 550;
+      color: var(--text-muted);
+      background: transparent;
+      border: 1px solid transparent;
+    }
+
+    .tabs button:hover:not(:disabled) {
+      color: var(--text);
+      background: var(--bg-hover);
+      transform: none;
+    }
+
+    .tabs button[aria-selected="true"] {
+      color: #ecfdf5;
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    /* Badges & Status */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .badge.ready {
+      color: #34d399;
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .badge.missing {
+      color: #fbbf24;
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+    }
+
+    .status {
+      margin: 16px 0 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 0.88rem;
+      white-space: pre-line;
+    }
+
+    .status[data-kind="error"] {
+      color: #fca5a5;
+      border-color: var(--danger-border);
+      background: var(--danger-soft);
+    }
+
+    .status[data-kind="success"] {
+      color: #6ee7b7;
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    .status:empty {
+      display: none;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    table {
+      width: 100%;
+      min-width: 640px;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    thead {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    th, td {
+      padding: 13px 14px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    th {
+      font-size: 0.76rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    td button {
+      min-height: 32px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      margin-right: 6px;
+    }
+
+    .paper-title {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .paper-path {
+      margin-top: 2px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Message Editors */
+    .message-editor {
+      padding: 18px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .message-editor:first-child {
+      border-top: 0;
+      padding-top: 6px;
+    }
+
+    .message-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .message-head label {
+      margin: 0;
+      font-size: 0.95rem;
+      color: #fff;
+    }
+
+    .key-pill {
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+    }
+
+    .preview {
+      margin-top: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-sm);
+      background: rgba(6, 10, 14, 0.65);
+      color: #d6e4da;
+      font-size: 0.86rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .pass-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      margin: 8px 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.025);
+      flex-wrap: wrap;
+    }
+
+    .gate {
+      max-width: 520px;
+      margin: 72px auto;
+      text-align: center;
+    }
+
+    .gate a {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      color: #052e16;
+      background: var(--accent);
+      font-weight: 650;
+      text-decoration: none;
+    }
+
+    .panel[hidden], [hidden] {
+      display: none !important;
+    }
+
+    @media (max-width: 720px) {
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+      header {
+        padding: 12px 16px;
+      }
+      .topbar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      main {
+        width: min(100% - 24px, 1320px);
+        margin-top: 16px;
+      }
+      .actions button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topbar">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <div>
+          <h1>WhatsApp Bot Admin</h1>
+          <span class="brand-sub">Super Admin · S-Code Past Questions</span>
+        </div>
+      </div>
+      <a href="./cms.html">← Back to CMS dashboard</a>
+    </div>
+  </header>
+
+  <main>
+    <section id="access-gate" class="card gate" aria-live="polite">
+      <h2>Administrator access required</h2>
+      <p id="gate-message" class="muted">Checking your CMS session…</p>
+      <a href="./cms.html">Return to CMS sign-in</a>
+    </section>
+
+    <div id="admin-app" hidden>
+      <p class="banner-note">
+        Bot access, payment rules, fixed semester dates, promo codes, and student messages are enforced server-side by the Cloudflare Worker. All changes are recorded in the admin audit log.
+      </p>
+
+      <div id="readiness" class="card" aria-live="polite">Loading service status…</div>
+
+      <nav class="tabs" role="tablist" aria-label="Bot administration">
+        <button type="button" role="tab" aria-selected="true" data-panel="overview">Overview</button>
+        <button type="button" role="tab" aria-selected="false" data-panel="messages">Student messages</button>
+        <button type="button" role="tab" aria-selected="false" data-panel="semesters">Semester calendar</button>
+        <button type="button" role="tab" aria-selected="false" data-panel="promos">Price &amp; promos</button>
+        <button type="button" role="tab" aria-selected="false" data-panel="users">Student access</button>
+        <button type="button" role="tab" aria-selected="false" data-panel="library">Question library</button>
+      </nav>
+
+      <section id="panel-overview" class="panel" role="tabpanel">
+        <div class="card">
+          <div class="row">
+            <div>
+              <h2>Bot status &amp; launch readiness</h2>
+              <p class="hint">AI solving remains locked in Phase 1. Paid checkout stays unavailable until a valid price, semester, and Paystack configuration exist.</p>
+            </div>
+            <button id="sync-library" class="secondary" type="button">Sync question library</button>
+          </div>
+
+          <h3>At a glance</h3>
+          <div id="overview-stats" class="stats"></div>
+
+          <div class="grid">
+            <label class="inline-check"><input id="bot-enabled" type="checkbox"> Bot enabled</label>
+            <label class="inline-check"><input id="checkout-enabled" type="checkbox"> Paid checkout enabled</label>
+            <label class="inline-check"><input id="combine-promos" type="checkbox"> Allow compatible promo codes to combine</label>
+            <div>
+              <label for="pass-price">Semester pass price (GHS)</label>
+              <input id="pass-price" inputmode="decimal" placeholder="10.00">
+            </div>
+            <div>
+              <label for="default-timezone">Default time zone</label>
+              <input id="default-timezone" placeholder="Africa/Accra">
+            </div>
+            <div>
+              <label for="website-url">Free browser download website</label>
+              <input id="website-url" type="url" placeholder="https://scode-pq.thevaltiss.com/">
+            </div>
+          </div>
+
+          <div class="actions">
+            <button id="save-settings" type="button">Save settings</button>
+            <button id="refresh-dashboard" class="secondary" type="button">Refresh status</button>
+          </div>
+          <p id="overview-status" class="status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="card">
+          <h2>Premium analytics</h2>
+          <p class="hint">Revenue totals include only Paystack payments verified by the Worker. Promo passes and manual grants do not count as revenue; check Paystack Dashboard for settlements, refunds, and reconciliation.</p>
+          <div id="premium-stats" class="stats"></div>
+
+          <h3>Current premium members</h3>
+          <p class="hint">Showing up to the 50 most recently activated passes. Click Manage to inspect a student's full access and payment history.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>WhatsApp number</th>
+                  <th>Semester</th>
+                  <th>Access source</th>
+                  <th>Pass ends</th>
+                  <th>Lifetime verified paid</th>
+                  <th>Paid txns</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="premium-member-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-messages" class="panel" role="tabpanel" hidden>
+        <div class="card">
+          <h2>Student-facing bot messages</h2>
+          <p class="hint">Publish copy updates without redeploying the Worker. Placeholders are validated before saving and cannot modify payment or access logic.</p>
+          <div id="message-editors"></div>
+          <div class="actions">
+            <button id="save-messages" type="button">Publish student messages</button>
+            <button id="refresh-messages" class="secondary" type="button">Reload published messages</button>
+            <button id="reset-messages" class="secondary" type="button">Restore default messages</button>
+          </div>
+          <p id="message-status" class="status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="panel-semesters" class="panel" role="tabpanel" hidden>
+        <div class="card">
+          <h2>Fixed semester calendar</h2>
+          <p class="hint">Passes always expire on the configured semester end date—never a rolling duration after payment. During vacation breaks, checkout assigns the next upcoming semester; if none is configured, sales are blocked.</p>
+          <input id="semester-id" type="hidden">
+          <div class="grid">
+            <div><label for="semester-label">Semester name</label><input id="semester-label" maxlength="100" placeholder="2026/2027 Semester 1"></div>
+            <div><label for="semester-timezone">Time zone</label><input id="semester-timezone" placeholder="Africa/Accra"></div>
+            <div><label for="semester-start">Start date</label><input id="semester-start" type="date" required></div>
+            <div><label for="semester-end">End date (inclusive)</label><input id="semester-end" type="date" required></div>
+          </div>
+          <div class="actions">
+            <button id="save-semester" type="button">Save semester</button>
+            <button id="clear-semester" class="secondary" type="button">Clear form</button>
+          </div>
+          <p id="semester-status" class="status" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Semester</th><th>Start</th><th>Inclusive end</th><th>Time zone</th><th>Actions</th></tr></thead>
+              <tbody id="semester-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-promos" class="panel" role="tabpanel" hidden>
+        <div class="card">
+          <h2>Promo codes</h2>
+          <p class="hint">Supports percentage, fixed GHS, and 100% free-pass discounts. Usage caps are reserved atomically during checkout and counted only on verified redemption.</p>
+          <div class="grid">
+            <div><label for="promo-code">Code</label><input id="promo-code" maxlength="32" placeholder="WELCOME10"></div>
+            <div><label for="promo-type">Discount type</label><select id="promo-type"><option value="percent">Percentage</option><option value="fixed">Fixed GHS amount</option><option value="free">100% free pass</option></select></div>
+            <div><label for="promo-value">Discount value</label><input id="promo-value" inputmode="decimal" placeholder="10 or 5.00"></div>
+            <div><label for="promo-target">Optional target WhatsApp number</label><input id="promo-target" inputmode="tel" placeholder="233..."></div>
+            <div><label for="promo-start">Starts at (optional)</label><input id="promo-start" type="datetime-local"></div>
+            <div><label for="promo-end">Expires at (optional)</label><input id="promo-end" type="datetime-local"></div>
+            <div><label for="promo-max-uses">Maximum uses (blank = unlimited)</label><input id="promo-max-uses" type="number" min="1" step="1"></div>
+          </div>
+          <div class="grid">
+            <label class="inline-check"><input id="promo-active" type="checkbox" checked> Promo active</label>
+            <label class="inline-check"><input id="promo-combinable" type="checkbox"> Allow combining with compatible codes</label>
+          </div>
+          <div class="actions">
+            <button id="save-promo" type="button">Save promo code</button>
+            <button id="clear-promo" class="secondary" type="button">Clear form</button>
+          </div>
+          <p id="promo-status" class="status" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Code</th><th>Discount</th><th>Uses</th><th>State</th><th>Actions</th></tr></thead>
+              <tbody id="promo-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-users" class="panel" role="tabpanel" hidden>
+        <div class="card">
+          <h2>Find a student &amp; manage access</h2>
+          <p class="hint">Enter the WhatsApp number in international format (e.g., 233209883339). Manual overrides are audited and do not issue Paystack refunds.</p>
+          <div class="grid">
+            <div><label for="user-phone">WhatsApp number</label><input id="user-phone" inputmode="tel" placeholder="233..."></div>
+            <div class="actions" style="align-self: end; margin-top: 0;"><button id="search-user" type="button">Search student</button></div>
+            <div><label for="grant-semester">Semester for manual pass</label><select id="grant-semester"><option value="">Choose semester</option></select></div>
+            <div><label for="access-reason">Reason for access change</label><input id="access-reason" maxlength="500" placeholder="Support case or approval reason"></div>
+          </div>
+          <div class="actions"><button id="grant-pass" type="button">Grant pass</button></div>
+          <p id="user-status" class="status" role="status" aria-live="polite"></p>
+          <div id="user-results"></div>
+        </div>
+      </section>
+
+      <section id="panel-library" class="panel" role="tabpanel" hidden>
+        <div class="card">
+          <h2>Question library &amp; diagram flags</h2>
+          <p class="hint">Indexed from the configured GitHub repository. Copyable text is served from the pre-extracted cache; no live OCR is performed.</p>
+          <div class="row">
+            <div style="flex: 1 1 280px;">
+              <label for="paper-search" style="margin-top: 0;">Filter by title or path</label>
+              <input id="paper-search" placeholder="Search papers">
+            </div>
+            <button id="search-papers" class="secondary" type="button" style="align-self: flex-end;">Search library</button>
+          </div>
+          <p id="library-status" class="status" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Paper</th><th>Level / semester</th><th>Contains diagram</th></tr></thead>
+              <tbody id="paper-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    "use strict";
+    const gate = document.getElementById("access-gate");
+    const gateMessage = document.getElementById("gate-message");
+    const app = document.getElementById("admin-app");
+    const descriptions = {
+      welcome: "Shown for greetings and first contact.",
+      help: "Shown when the bot cannot understand an input or command.",
+      level_prompt: "Shown before the level selector.",
+      semester_prompt: "Shown before the semester selector.",
+      result_intro: "Search result list, result cap, and allowed follow-up commands.",
+      no_results: "Shown when no matching papers are indexed.",
+      paywall: "Shown when a student has no active semester pass.",
+      registration_closed: "Shown if checkout is disabled or no semester is configured.",
+      email_prompt: "Requests the email Paystack requires for checkout.",
+      payment_started: "Sent with the secure checkout URL and payment reference.",
+      payment_pending: "Sent when a recovery check is not yet confirmed.",
+      payment_success: "Sent after server-side payment verification.",
+      pass_scheduled: "Sent when a pass starts in a future semester.",
+      payment_failed: "Sent after a failed or mismatched payment.",
+      promo_invalid: "Shown when a promo code cannot be used.",
+      promo_applied: "Shown after a promo code is saved for checkout.",
+      bot_locked: "Shown while the Super Admin has locked normal bot routes.",
+      pdf_sent: "Available for individual PDF delivery copy.",
+      bulk_sent: "Summary after a bulk PDF request.",
+      copy_text_intro: "Introduces the paper's pre-extracted text.",
+      text_unavailable: "Shown when no pre-extracted text cache exists.",
+      diagram_warning: "Appended to copyable text when an admin flags a diagram.",
+      meta_ai_handoff: "Optional study handoff; Meta AI availability is not guaranteed.",
+      general_error: "General processing error message.",
+      renewal_template_notice: "Admin note; renewal notifications require a Meta-approved template."
+    };
+    const previewValues = {
+      count: "3", shown_count: "3", papers: "1. Example paper\n2. Example paper",
+      actions: "Reply ALL to download the shown PDFs.", website_url: "https://scode-pq.thevaltiss.com/",
+      price: "GH₵10.00", checkout_url: "https://checkout.example.invalid", reference: "SCPQ-example",
+      expiry_date: "30 April 2027", start_date: "1 January 2027", semester: "2026/2027 Semester 1",
+      paper_name: "Example paper", pdf_url: "https://example.invalid/paper.pdf",
+      text: "Sample question text", sent_count: "2", total_count: "3"
+    };
+    const messageEditor = document.getElementById("message-editors");
+    let dashboard = null;
+    let currentUser = null;
+    let busy = false;
+
+    function status(id, message, kind) {
+      const element = document.getElementById(id);
+      element.textContent = message || "";
+      if (kind) element.dataset.kind = kind;
+      else delete element.dataset.kind;
+    }
+
+    async function api(action, payload) {
+      const response = await fetch("/api/cms?action=bot-admin", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ botAction: action, payload: payload || {} })
+      });
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error(`The admin service returned an unreadable response (HTTP ${response.status}).`);
+      }
+      if (!response.ok) throw new Error(result.error || `The admin service returned HTTP ${response.status}.`);
+      return result;
+    }
+
+    function setBusy(value) {
+      busy = value;
+      document.querySelectorAll("#admin-app button").forEach((button) => {
+        button.disabled = value;
+      });
+    }
+
+    async function run(action, payload, statusId, successText, render) {
+      if (busy) return;
+      setBusy(true);
+      status(statusId, "Processing…");
+      let result;
+      try {
+        result = await api(action, payload);
+        status(statusId, successText || "", successText ? "success" : undefined);
+      } catch (error) {
+        status(statusId, error.message, "error");
+        return;
+      } finally {
+        setBusy(false);
+      }
+      if (render) render(result);
+      return result;
+    }
+
+    function setTabs(selected) {
+      document.querySelectorAll("[role=tab]").forEach((tab) => {
+        const active = tab.dataset.panel === selected;
+        tab.setAttribute("aria-selected", String(active));
+        document.getElementById(`panel-${tab.dataset.panel}`).hidden = !active;
+      });
+    }
+
+    function formatTitle(key) {
+      return key
+        .split("_")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
+    }
+
+    function addReadiness(label, ready) {
+      const badge = document.createElement("span");
+      badge.className = `badge ${ready ? "ready" : "missing"}`;
+      badge.textContent = `${label}: ${ready ? "Configured" : "Not configured"}`;
+      return badge;
+    }
+
+    function renderDashboard(data) {
+      dashboard = data;
+      const readiness = document.getElementById("readiness");
+      readiness.replaceChildren();
+      const title = document.createElement("h2");
+      title.textContent = "Connected services";
+      readiness.append(title);
+      const list = document.createElement("div");
+      list.className = "actions";
+      list.style.marginTop = "10px";
+      list.append(
+        addReadiness("WhatsApp Cloud API", data.whatsappReady),
+        addReadiness("Paystack", data.paystackReady),
+        addReadiness("Renewal template", data.renewalTemplateReady),
+        addReadiness("Semester calendar", data.settings.calendarReady),
+        addReadiness("AI solver (locked)", !data.settings.aiSolverEnabled)
+      );
+      readiness.append(list);
+
+      const stats = document.getElementById("overview-stats");
+      stats.replaceChildren();
+      [
+        ["Indexed PDFs", data.overview.papers],
+        ["Current premium users", data.premium.activeUsers],
+        ["Active premium passes", data.premium.activePasses]
+      ].forEach(([label, value]) => {
+        const tile = document.createElement("div");
+        tile.className = "stat";
+        const number = document.createElement("strong");
+        number.textContent = String(value);
+        const caption = document.createElement("span");
+        caption.textContent = label;
+        tile.append(number, caption);
+        stats.append(tile);
+      });
+
+      renderPremiumAnalytics(data.premium);
+      document.getElementById("bot-enabled").checked = data.settings.botEnabled;
+      document.getElementById("checkout-enabled").checked = data.settings.checkoutEnabled;
+      document.getElementById("combine-promos").checked = data.settings.allowPromoCombinations;
+      document.getElementById("pass-price").value = data.settings.priceGhs;
+      document.getElementById("default-timezone").value = data.settings.timezone;
+      document.getElementById("website-url").value = data.settings.websiteUrl;
+      if (!document.getElementById("semester-timezone").value) {
+        document.getElementById("semester-timezone").value = data.settings.timezone;
+      }
+      renderMessages(data.messages, data.messageKeys);
+      renderSemesters(data.semesters);
+      renderPromos(data.promos);
+    }
+
+    function renderPremiumAnalytics(premium) {
+      const stats = document.getElementById("premium-stats");
+      stats.replaceChildren();
+      [
+        ["Current premium users", premium.activeUsers],
+        ["Active passes", premium.activePasses],
+        ["Paying users", premium.payingUsers],
+        ["Verified paid txns", premium.paidPayments],
+        ["Total verified paid", formatGhs(premium.paidAmountPesewas)]
+      ].forEach(([label, value]) => {
+        const tile = document.createElement("div");
+        tile.className = "stat";
+        const number = document.createElement("strong");
+        number.textContent = String(value);
+        const caption = document.createElement("span");
+        caption.textContent = label;
+        tile.append(number, caption);
+        stats.append(tile);
+      });
+
+      const body = document.getElementById("premium-member-list");
+      body.replaceChildren();
+      if (!premium.members.length) {
+        const row = document.createElement("tr");
+        const empty = document.createElement("td");
+        empty.colSpan = 7;
+        empty.className = "hint";
+        empty.textContent = "No current premium passes.";
+        row.append(empty);
+        body.append(row);
+        return;
+      }
+      const sourceNames = { paystack: "Paystack", promo: "Promo", admin: "Admin grant" };
+      premium.members.forEach((member) => {
+        const row = document.createElement("tr");
+        [
+          member.phone,
+          member.label,
+          sourceNames[member.source] || member.source,
+          member.end_date,
+          formatGhs(member.paid_amount_pesewas),
+          String(member.paid_payments)
+        ].forEach((value) => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
+        });
+        const actions = document.createElement("td");
+        const manage = document.createElement("button");
+        manage.type = "button";
+        manage.className = "secondary";
+        manage.textContent = "Manage";
+        manage.setAttribute("aria-label", `Manage premium member ${member.phone}`);
+        manage.addEventListener("click", () => {
+          setTabs("users");
+          document.getElementById("user-phone").value = member.phone;
+          document.getElementById("search-user").click();
+        });
+        actions.append(manage);
+        row.append(actions);
+        body.append(row);
+      });
+    }
+
+    function formatGhs(pesewas) {
+      const amount = Number(pesewas);
+      return Number.isSafeInteger(amount)
+        ? `GH₵${Math.floor(amount / 100)}.${String(amount % 100).padStart(2, "0")}`
+        : "Unavailable";
+    }
+
+    function renderMessages(messages, keys) {
+      messageEditor.replaceChildren();
+      keys.forEach((key) => {
+        const wrapper = document.createElement("div");
+        wrapper.className = "message-editor";
+        const head = document.createElement("div");
+        head.className = "message-head";
+        const label = document.createElement("label");
+        label.htmlFor = `message-${key}`;
+        label.textContent = formatTitle(key);
+        const pill = document.createElement("span");
+        pill.className = "key-pill";
+        pill.textContent = key;
+        head.append(label, pill);
+
+        const help = document.createElement("p");
+        help.className = "hint";
+        help.style.marginTop = "4px";
+        help.textContent = descriptions[key] || "Editable student-facing message.";
+
+        const textarea = document.createElement("textarea");
+        textarea.id = `message-${key}`;
+        textarea.dataset.messageKey = key;
+        textarea.maxLength = 3000;
+        textarea.value = messages[key] || "";
+
+        const preview = document.createElement("div");
+        preview.className = "preview";
+        preview.setAttribute("aria-label", "Message preview");
+        const updatePreview = () => {
+          preview.textContent = textarea.value.replace(/\{([a-z_]+)\}/g, (match, name) =>
+            Object.prototype.hasOwnProperty.call(previewValues, name) ? previewValues[name] : match
+          );
+        };
+        textarea.addEventListener("input", updatePreview);
+        updatePreview();
+
+        wrapper.append(head, help, textarea, preview);
+        messageEditor.append(wrapper);
+      });
+    }
+
+    function renderSemesters(semesters) {
+      const body = document.getElementById("semester-list");
+      body.replaceChildren();
+      const select = document.getElementById("grant-semester");
+      select.replaceChildren(new Option("Choose semester", ""));
+      semesters.forEach((semester) => {
+        select.append(new Option(`${semester.label} (${semester.start_date} – ${semester.end_date})`, semester.id));
+        const row = document.createElement("tr");
+        [semester.label, semester.start_date, semester.end_date, semester.timezone].forEach((value) => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
+        });
+        const actions = document.createElement("td");
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "secondary";
+        edit.textContent = "Edit";
+        edit.addEventListener("click", () => {
+          document.getElementById("semester-id").value = semester.id;
+          document.getElementById("semester-label").value = semester.label;
+          document.getElementById("semester-start").value = semester.start_date;
+          document.getElementById("semester-end").value = semester.end_date;
+          document.getElementById("semester-timezone").value = semester.timezone;
+        });
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "danger";
+        remove.textContent = "Remove";
+        remove.addEventListener("click", () => {
+          if (!window.confirm(`Remove ${semester.label}? Semesters with payment/access records cannot be removed.`)) return;
+          run("delete-semester", { id: semester.id }, "semester-status", "Semester removed.", refreshDashboard);
+        });
+        actions.append(edit, remove);
+        row.append(actions);
+        body.append(row);
+      });
+    }
+
+    function renderPromos(promos) {
+      const body = document.getElementById("promo-list");
+      body.replaceChildren();
+      promos.forEach((promo) => {
+        const row = document.createElement("tr");
+        const label = promo.discount_type === "percent"
+          ? `${(promo.discount_value / 100).toFixed(2)}%`
+          : promo.discount_type === "fixed"
+            ? `GH₵${(promo.discount_value / 100).toFixed(2)}`
+            : "100% free";
+        const used = `${promo.used_count} redeemed${promo.max_uses ? ` / ${promo.max_uses}` : ""}${promo.reserved_count ? ` · ${promo.reserved_count} reserved` : ""}`;
+        [promo.code, label, used, promo.active ? "Active" : "Inactive"].forEach((value) => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
+        });
+        const actions = document.createElement("td");
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "secondary";
+        edit.textContent = "Edit";
+        edit.addEventListener("click", () => {
+          document.getElementById("promo-code").value = promo.code;
+          document.getElementById("promo-type").value = promo.discount_type;
+          document.getElementById("promo-value").value = promo.discountValue;
+          document.getElementById("promo-target").value = promo.target_phone || "";
+          document.getElementById("promo-start").value = promo.starts_at ? promo.starts_at.slice(0, 16) : "";
+          document.getElementById("promo-end").value = promo.ends_at ? promo.ends_at.slice(0, 16) : "";
+          document.getElementById("promo-max-uses").value = promo.max_uses || "";
+          document.getElementById("promo-active").checked = promo.active;
+          document.getElementById("promo-combinable").checked = promo.combinable;
+          updatePromoValue();
+        });
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "danger";
+        remove.textContent = promo.used_count || promo.reserved_count ? "Deactivate" : "Delete";
+        remove.addEventListener("click", () => {
+          if (!window.confirm(`${promo.used_count || promo.reserved_count ? "Deactivate" : "Delete"} promo ${promo.code}?`)) return;
+          run("delete-promo", { code: promo.code }, "promo-status", "Promo updated.", refreshDashboard);
+        });
+        actions.append(edit, remove);
+        row.append(actions);
+        body.append(row);
+      });
+    }
+
+    function renderUser(result) {
+      currentUser = result;
+      const output = document.getElementById("user-results");
+      output.replaceChildren();
+      const title = document.createElement("h3");
+      title.textContent = `Student ${result.phone}`;
+      output.append(title);
+      const email = document.createElement("p");
+      email.className = "hint";
+      email.textContent = `Email: ${result.user?.email || "not collected"}`;
+      output.append(email);
+
+      const passHeading = document.createElement("h3");
+      passHeading.textContent = "Passes";
+      output.append(passHeading);
+      if (!result.passes.length) {
+        const empty = document.createElement("p");
+        empty.className = "hint";
+        empty.textContent = "No pass records.";
+        output.append(empty);
+      }
+      result.passes.forEach((pass) => {
+        const item = document.createElement("div");
+        item.className = "pass-item";
+        const label = document.createElement("span");
+        label.textContent = `${pass.label}: ${pass.status} · ${pass.start_date} to ${pass.end_date} · ${pass.source}${pass.reason ? ` · ${pass.reason}` : ""}`;
+        item.append(label);
+        if (pass.status === "active") {
+          const revoke = document.createElement("button");
+          revoke.type = "button";
+          revoke.className = "danger";
+          revoke.textContent = "Revoke";
+          revoke.addEventListener("click", () => {
+            const reason = document.getElementById("access-reason").value.trim();
+            if (reason.length < 3) {
+              status("user-status", "Enter a reason before revoking access.", "error");
+              return;
+            }
+            run("revoke-pass", { passId: pass.id, reason }, "user-status", "Pass revoked.", renderUser);
+          });
+          item.append(revoke);
+        }
+        output.append(item);
+      });
+
+      const paymentHeading = document.createElement("h3");
+      paymentHeading.textContent = "Payments";
+      output.append(paymentHeading);
+      if (!result.payments.length) {
+        const emptyPay = document.createElement("p");
+        emptyPay.className = "hint";
+        emptyPay.textContent = "No payment records.";
+        output.append(emptyPay);
+      }
+      result.payments.forEach((payment) => {
+        const item = document.createElement("p");
+        item.className = "hint";
+        item.textContent = `${payment.reference} · ${payment.status} · ${payment.currency} ${payment.amount_pesewas} pesewas · ${payment.created_at}`;
+        output.append(item);
+      });
+      document.getElementById("user-phone").value = result.phone;
+    }
+
+    async function refreshDashboard() {
+      return run("dashboard", {}, "overview-status", "", renderDashboard);
+    }
+
+    function clearSemesterForm() {
+      document.getElementById("semester-id").value = "";
+      document.getElementById("semester-label").value = "";
+      document.getElementById("semester-start").value = "";
+      document.getElementById("semester-end").value = "";
+      document.getElementById("semester-timezone").value = dashboard?.settings.timezone || "Africa/Accra";
+    }
+
+    function clearPromoForm() {
+      document.getElementById("promo-code").value = "";
+      document.getElementById("promo-type").value = "percent";
+      document.getElementById("promo-value").value = "";
+      document.getElementById("promo-target").value = "";
+      document.getElementById("promo-start").value = "";
+      document.getElementById("promo-end").value = "";
+      document.getElementById("promo-max-uses").value = "";
+      document.getElementById("promo-active").checked = true;
+      document.getElementById("promo-combinable").checked = false;
+      updatePromoValue();
+    }
+
+    function updatePromoValue() {
+      const type = document.getElementById("promo-type").value;
+      const value = document.getElementById("promo-value");
+      value.disabled = type === "free";
+      value.placeholder = type === "percent" ? "10 or 10.50" : type === "fixed" ? "5.00" : "No amount needed";
+    }
+
+    async function initialize() {
+      document.querySelectorAll("[role=tab]").forEach((tab) => {
+        tab.addEventListener("click", () => setTabs(tab.dataset.panel));
+      });
+      try {
+        const response = await fetch("/api/cms?action=session", { credentials: "same-origin" });
+        const session = await response.json();
+        if (!response.ok) throw new Error(session.error || "Could not verify the CMS session.");
+        if (session.role !== "admin") {
+          gateMessage.textContent = session.role === "contributor"
+            ? "This page is for Super Admins. Your contributor access and upload page are unchanged."
+            : "Sign in as administrator in the existing CMS to open bot controls.";
+          return;
+        }
+        gate.hidden = true;
+        app.hidden = false;
+        await refreshDashboard();
+      } catch (error) {
+        gateMessage.textContent = error.message;
+      }
+    }
+
+    document.getElementById("save-settings").addEventListener("click", () => {
+      run("save-settings", {
+        botEnabled: document.getElementById("bot-enabled").checked,
+        checkoutEnabled: document.getElementById("checkout-enabled").checked,
+        allowPromoCombinations: document.getElementById("combine-promos").checked,
+        priceGhs: document.getElementById("pass-price").value.trim(),
+        timezone: document.getElementById("default-timezone").value.trim(),
+        websiteUrl: document.getElementById("website-url").value.trim()
+      }, "overview-status", "Settings saved.", renderDashboard);
+    });
+    document.getElementById("refresh-dashboard").addEventListener("click", refreshDashboard);
+    document.getElementById("sync-library").addEventListener("click", () => {
+      run("sync-questions", {}, "overview-status", "Question library synchronized.", refreshDashboard);
+    });
+    document.getElementById("save-messages").addEventListener("click", () => {
+      const messages = Object.fromEntries([...messageEditor.querySelectorAll("[data-message-key]")]
+        .map((field) => [field.dataset.messageKey, field.value]));
+      run("save-messages", { messages }, "message-status", "Student messages published.", (result) =>
+        renderMessages(result.messages, dashboard.messageKeys)
+      );
+    });
+    document.getElementById("refresh-messages").addEventListener("click", refreshDashboard);
+    document.getElementById("reset-messages").addEventListener("click", () => {
+      if (!window.confirm("Restore all student-facing messages to the original defaults?")) return;
+      run("reset-messages", {}, "message-status", "Default messages restored.", (result) =>
+        renderMessages(result.messages, dashboard.messageKeys)
+      );
+    });
+    document.getElementById("save-semester").addEventListener("click", () => {
+      run("save-semester", {
+        id: document.getElementById("semester-id").value || undefined,
+        label: document.getElementById("semester-label").value.trim(),
+        startDate: document.getElementById("semester-start").value,
+        endDate: document.getElementById("semester-end").value,
+        timezone: document.getElementById("semester-timezone").value.trim()
+      }, "semester-status", "Semester saved.", refreshDashboard);
+    });
+    document.getElementById("clear-semester").addEventListener("click", clearSemesterForm);
+    document.getElementById("promo-type").addEventListener("change", updatePromoValue);
+    document.getElementById("clear-promo").addEventListener("click", clearPromoForm);
+    document.getElementById("save-promo").addEventListener("click", () => {
+      run("save-promo", {
+        code: document.getElementById("promo-code").value.trim(),
+        discountType: document.getElementById("promo-type").value,
+        discountValue: document.getElementById("promo-value").value.trim(),
+        targetPhone: document.getElementById("promo-target").value.trim(),
+        startsAt: document.getElementById("promo-start").value,
+        endsAt: document.getElementById("promo-end").value,
+        maxUses: document.getElementById("promo-max-uses").value,
+        active: document.getElementById("promo-active").checked,
+        combinable: document.getElementById("promo-combinable").checked
+      }, "promo-status", "Promo saved.", refreshDashboard);
+    });
+    document.getElementById("search-user").addEventListener("click", () => {
+      run("search-user", { phone: document.getElementById("user-phone").value.trim() }, "user-status", "Student records loaded.", renderUser);
+    });
+    document.getElementById("grant-pass").addEventListener("click", () => {
+      const reason = document.getElementById("access-reason").value.trim();
+      if (reason.length < 3) {
+        status("user-status", "Enter a reason before granting access.", "error");
+        return;
+      }
+      run("grant-pass", {
+        phone: document.getElementById("user-phone").value.trim(),
+        semesterId: document.getElementById("grant-semester").value,
+        reason
+      }, "user-status", "Pass granted.", renderUser);
+    });
+    document.getElementById("search-papers").addEventListener("click", () => {
+      run("list-papers", { search: document.getElementById("paper-search").value }, "library-status", "", renderPapers);
+    });
+    function renderPapers(result) {
+      const body = document.getElementById("paper-list");
+      body.replaceChildren();
+      result.papers.forEach((paper) => {
+        const row = document.createElement("tr");
+        const title = document.createElement("td");
+        const nameEl = document.createElement("div");
+        nameEl.className = "paper-title";
+        nameEl.textContent = paper.name;
+        const pathEl = document.createElement("div");
+        pathEl.className = "paper-path";
+        pathEl.textContent = paper.program || paper.path;
+        title.append(nameEl, pathEl);
+
+        const location = document.createElement("td");
+        location.textContent = `${paper.level || ""} · ${paper.semester || ""}`;
+        const flag = document.createElement("td");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = Boolean(paper.contains_diagram);
+        checkbox.setAttribute("aria-label", `Mark ${paper.name} as containing a diagram`);
+        checkbox.addEventListener("change", async () => {
+          await run("set-paper-diagram", {
+            path: paper.path,
+            containsDiagram: checkbox.checked
+          }, "library-status", "Diagram note updated.", () => {});
+        });
+        flag.append(checkbox);
+        row.append(title, location, flag);
+        body.append(row);
+      });
+      if (!result.papers.length) status("library-status", "No indexed papers matched. Sync the library first.", "error");
+    }
+
+    updatePromoValue();
+    initialize();
+  </script>
+</body>
+</html>

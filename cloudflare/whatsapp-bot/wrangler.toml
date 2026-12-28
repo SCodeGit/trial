@@ -1,0 +1,36 @@
+name = "scodepqbot"
+main = "src/index.mjs"
+compatibility_date = "2026-12-28"
+workers_dev = true
+preview_urls = true
+
+[vars]
+QUESTION_GITHUB_OWNER = "SCodeGit"
+QUESTION_GITHUB_REPOSITORY = "trial"
+QUESTION_GITHUB_BRANCH = "main"
+QUESTION_ROOT = "University of Ghana(UG)"
+META_APP_ID = "1967900811255367"
+WEBHOOK_URL = "https://scodepqbot.kimbon226.workers.dev/webhooks/whatsapp"
+WHATSAPP_BUSINESS_ACCOUNT_ID = "1466044028968261"
+WHATSAPP_PHONE_NUMBER_ID = "1495977130269294"
+WHATSAPP_API_VERSION = "v22.0"
+PAYMENT_CALLBACK_URL = "https://scodepqbot.kimbon226.workers.dev/payment/callback"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "scodepqbot"
+database_id = "31bdf946-d9b8-4457-a3dd-4fa41bd31eaa"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "scodepg"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+
+[triggers]
+crons = ["0 9 * * *"]
