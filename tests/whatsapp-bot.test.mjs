@@ -11,7 +11,14 @@ test("search normalization accepts the blueprint's common abbreviations", () => 
   assert.deepEqual(__test.parseSearchFilters("geo hist 300 s1"), {
     level: "Level 300",
     semester: "Semester 1",
+    year: null,
     keywords: ["geography", "history"]
+  });
+  assert.deepEqual(__test.parseSearchFilters("Geography level 300 semester 1 2024"), {
+    level: "Level 300",
+    semester: "Semester 1",
+    year: "2024",
+    keywords: ["geography"]
   });
 });
 
@@ -25,15 +32,46 @@ test("result templates support the total count, displayed count, and access-spec
   );
 });
 
-test("search requires course/year terms but accepts either requested subject", () => {
-  const paper = {
-    name: "2024 GEOGRAPHY 301.pdf",
-    path: "University of Ghana(UG)/Level 300/Semester 1/All Programs/2024 GEOGRAPHY 301.pdf",
-    program: "All Programs"
+test("subject searches match paper titles and apply all specified filters", () => {
+  const geographyPaper = {
+    name: "2023 TEJS 335 REGIONAL GEOGRAPHY.pdf",
+    path: "University of Ghana(UG)/Level 300/Semester 1/Geography and History/2023 TEJS 335 REGIONAL GEOGRAPHY.pdf",
+    program: "Geography and History"
   };
-  assert.ok(__test.scorePaperMatch(paper, ["geography", "history"]) > 0);
-  assert.equal(__test.scorePaperMatch(paper, ["geography", "302", "2024"]), 0);
-  assert.ok(__test.scorePaperMatch(paper, ["geography", "301", "2024"]) > 0);
+  const historyPaper = {
+    name: "2023 TEJS 329 CURRICULUM IN HISTORY.pdf",
+    path: "University of Ghana(UG)/Level 300/Semester 1/Geography and History/2023 TEJS 329 CURRICULUM IN HISTORY.pdf",
+    program: "Geography and History"
+  };
+  assert.ok(__test.scorePaperMatch(geographyPaper, __test.parseSearchFilters("Geography 300 semester 1")) > 0);
+  assert.equal(__test.scorePaperMatch(historyPaper, __test.parseSearchFilters("Geography 300 semester 1")), 0);
+  assert.equal(__test.scorePaperMatch(geographyPaper, __test.parseSearchFilters("Geography 300 semester 1 2024")), 0);
+  assert.ok(__test.scorePaperMatch(historyPaper, __test.parseSearchFilters("geo hist 300 sem1")) > 0);
+  assert.equal(__test.requiresLevelSelection(__test.parseSearchFilters("Geography")), true);
+  assert.equal(__test.requiresLevelSelection(__test.parseSearchFilters("Geography 300")), false);
+});
+
+test("pagination returns stable ten-paper pages and clamps invalid page requests", () => {
+  const papers = Array.from({ length: 21 }, (_, index) => `paper-${index + 1}`);
+  const first = __test.paginateResults(papers, 1);
+  const second = __test.paginateResults(papers, 2);
+  const last = __test.paginateResults(papers, 99);
+  assert.equal(first.totalPages, 3);
+  assert.equal(first.results[0], "paper-1");
+  assert.equal(first.results.at(-1), "paper-10");
+  assert.equal(second.results[0], "paper-11");
+  assert.equal(second.results.at(-1), "paper-20");
+  assert.equal(last.page, 3);
+  assert.deepEqual(last.results, ["paper-21"]);
+});
+
+test("download commands cover bulk, page-local paper numbers, and explicit PDF requests", () => {
+  assert.equal(__test.parseDownloadCommand("download"), "all");
+  assert.equal(__test.parseDownloadCommand("bulk download"), "all");
+  assert.equal(__test.parseDownloadCommand("DOWNLOAD ALL"), "all");
+  assert.equal(__test.parseDownloadCommand("3"), 3);
+  assert.equal(__test.parseDownloadCommand("PDF 10"), 10);
+  assert.equal(__test.parseDownloadCommand("download 11"), null);
 });
 
 test("GHS and percentage values use integer pesewas and basis points", () => {

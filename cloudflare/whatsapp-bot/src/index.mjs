@@ -96,17 +96,30 @@ export function parseSearchFilters(value) {
   const normalized = normalizeSearch(value);
   const levelMatch = normalized.match(/\b(100|200|300|400)\b/);
   const semesterMatch = normalized.match(/\bsemester\s+([12])\b/);
+  const yearMatch = normalized.match(/\b(?:19|20)\d{2}\b/);
   const tokens = normalized.split(/\s+/).filter(Boolean);
   const keywords = tokens.filter((token) =>
     !/^(100|200|300|400|1|2)$/.test(token) &&
+    !/^(?:19|20)\d{2}$/.test(token) &&
     token !== "semester" &&
     !STOP_WORDS.has(token)
   );
   return {
     level: levelMatch ? `Level ${levelMatch[1]}` : null,
     semester: semesterMatch ? `Semester ${semesterMatch[1]}` : null,
+    year: yearMatch ? yearMatch[0] : null,
     keywords
   };
+}
+
+export function parseDownloadCommand(value) {
+  const input = String(value || "").trim();
+  if (/^(?:all|download(?:\s+all)?|bulk(?:\s+download)?)$/i.test(input)) return "all";
+  const paperMatch = input.match(/^(?:pdf|download)\s+(\d+)$/i);
+  const position = paperMatch ? Number(paperMatch[1]) : Number(input);
+  return Number.isInteger(position) && position >= 1 && position <= 10
+    ? position
+    : null;
 }
 
 function editDistanceAtMostOne(left, right) {
@@ -143,14 +156,40 @@ function matchesKeyword(keyword, text) {
   );
 }
 
-export function scorePaperMatch(paper, keywords) {
-  if (!keywords.length) return 1;
-  const searchable = normalizeSearch(`${paper.name} ${paper.program || ""} ${paper.path}`);
-  const subjectTerms = keywords.filter((term) => SUBJECT_TERMS.has(term));
-  const otherTerms = keywords.filter((term) => !SUBJECT_TERMS.has(term));
-  if (!otherTerms.every((term) => matchesKeyword(term, searchable))) return 0;
-  if (subjectTerms.length && !subjectTerms.some((term) => matchesKeyword(term, searchable))) return 0;
-  return otherTerms.length + subjectTerms.filter((term) => matchesKeyword(term, searchable)).length;
+export function scorePaperMatch(paper, filters) {
+  const title = normalizeSearch(paper.name);
+  const year = filters.year;
+  const subjectTerms = filters.keywords.filter((term) => SUBJECT_TERMS.has(term));
+  const otherTerms = filters.keywords.filter((term) => !SUBJECT_TERMS.has(term));
+  if (year && !new RegExp(`(?:^|\\s)${year}(?:$|\\s)`).test(title)) return 0;
+
+  const titleHasAllSubjects = subjectTerms.every((term) => matchesKeyword(term, title));
+  const program = normalizeSearch(paper.program || "");
+  const programHasAllSubjects = subjectTerms.length > 1 &&
+    subjectTerms.every((term) => matchesKeyword(term, program));
+  if (!titleHasAllSubjects && !programHasAllSubjects) return 0;
+  if (!otherTerms.every((term) => matchesKeyword(term, title))) return 0;
+  return Math.max(1, subjectTerms.length + otherTerms.length);
+}
+
+export function requiresLevelSelection(filters) {
+  return filters.keywords.some((term) => SUBJECT_TERMS.has(term)) && !filters.level;
+}
+
+export function paginateResults(results, requestedPage, pageSize = 10) {
+  const size = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 10;
+  const totalPages = Math.ceil(results.length / size);
+  const page = Math.max(1, Math.min(
+    Number.isSafeInteger(requestedPage) ? requestedPage : 1,
+    Math.max(1, totalPages)
+  ));
+  const start = (page - 1) * size;
+  return {
+    page,
+    totalPages,
+    start,
+    results: results.slice(start, start + size)
+  };
 }
 
 function parseGhsToPesewas(value, minimum = 1) {
@@ -376,6 +415,49 @@ async function sendSemesterMenu(env, to) {
   });
 }
 
+async function sendSearchPageButtons(env, to, page, totalPages, totalCount) {
+  const buttons = [];
+  if (page > 1) {
+    buttons.push({
+      type: "reply",
+      reply: { id: `search:page:${page - 1}`, title: "Previous" }
+    });
+  }
+  if (page < totalPages) {
+    const first = page * 10 + 1;
+    const last = Math.min(page * 10 + 10, totalCount);
+    buttons.push({
+      type: "reply",
+      reply: { id: `search:page:${page + 1}`, title: `Next ${first}-${last}` }
+    });
+  }
+  if (!buttons.length) return;
+  await sendWhatsApp(env, to, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: `Browse more papers (${totalCount} total).` },
+      action: { buttons }
+    }
+  });
+}
+
+async function sendDownloadButtons(env, to) {
+  await sendWhatsApp(env, to, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: "Download papers from this results page." },
+      action: {
+        buttons: [
+          { type: "reply", reply: { id: "paper:1", title: "Download 1" } },
+          { type: "reply", reply: { id: "download:all", title: "Download all" } }
+        ]
+      }
+    }
+  });
+}
+
 async function getUserState(db, phone) {
   const row = await first(db, "SELECT state_json FROM user_state WHERE phone = ?", phone);
   return row ? safeJson(row.state_json) : {};
@@ -443,6 +525,7 @@ async function sendAccessOptions(env, phone, settings) {
 
 async function searchPapers(db, query) {
   const filters = parseSearchFilters(query);
+  if (!filters.keywords.length && !filters.level && !filters.semester && !filters.year) return [];
   const candidates = await all(db,
     `SELECT path, name, level, semester, program, category, blob_sha, pdf_url, contains_diagram
      FROM papers
@@ -453,16 +536,19 @@ async function searchPapers(db, query) {
     filters.level, filters.level, filters.semester, filters.semester
   );
   return candidates
-    .map((paper) => ({ paper, score: scorePaperMatch(paper, filters.keywords) }))
+    .map((paper) => ({ paper, score: scorePaperMatch(paper, filters) }))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => right.score - left.score || left.paper.name.localeCompare(right.paper.name))
     .map((entry) => entry.paper);
 }
 
-async function searchAndReply(env, phone, query, state) {
+async function searchAndReply(env, phone, query, state, requestedPage = 1) {
   const matches = await searchPapers(env.DB, query);
-  const visible = matches.slice(0, 10);
+  const page = paginateResults(matches, requestedPage);
+  const visible = page.results;
   state.lastResults = visible.map((paper) => paper.path);
+  state.lastSearchQuery = query;
+  state.lastSearchPage = page.page;
   state.awaitingEmail = false;
   await saveUserState(env.DB, phone, state);
   if (!visible.length) {
@@ -474,16 +560,18 @@ async function searchAndReply(env, phone, query, state) {
   }
   const lines = visible.map((paper, index) => `${index + 1}. ${paper.name}`);
   const hasPass = await activePass(env.DB, phone);
+  const pageLabel = page.totalPages > 1 ? `Page ${page.page} of ${page.totalPages}\n` : "";
   await sendConfigured(env, phone, "result_intro", {
     count: matches.length,
     shown_count: visible.length,
-    papers: lines.join("\n"),
+    papers: `${pageLabel}${lines.join("\n")}`,
     actions: hasPass
-      ? "Reply ALL to download all shown PDFs, PDF 1 to download one, or TEXT 1 for copyable text. Search again to see other matches."
+      ? "Tap Download 1 or Download all for this page. Reply with a paper number (1–10) or PDF 3 to choose another paper."
       : "Search again to see other matches."
   });
-  if (hasPass) return;
-  await sendAccessOptions(env, phone, await loadSettings(env.DB));
+  if (hasPass) await sendDownloadButtons(env, phone);
+  await sendSearchPageButtons(env, phone, page.page, page.totalPages, matches.length);
+  if (!hasPass) await sendAccessOptions(env, phone, await loadSettings(env.DB));
 }
 
 async function findLastResult(env, phone, state, position) {
@@ -741,12 +829,24 @@ async function handleUserMessage(env, message) {
   }
   const lowered = input.toLowerCase().trim();
   if (/^(hi|hello|hey|start|menu|welcome)\b/.test(lowered)) {
+    delete state.pendingSearch;
+    delete state.selectedLevel;
+    state.lastResults = [];
+    delete state.lastSearchQuery;
+    delete state.lastSearchPage;
+    await saveUserState(env.DB, phone, state);
     await sendConfigured(env, phone, "welcome");
     await sendLevelMenu(env, phone);
     return;
   }
   if (/^level:(100|200|300|400)$/.test(lowered)) {
     state.selectedLevel = `Level ${lowered.split(":")[1]}`;
+    if (state.pendingSearch) {
+      const query = state.pendingSearch;
+      delete state.pendingSearch;
+      await searchAndReply(env, phone, `${query} ${state.selectedLevel}`, state);
+      return;
+    }
     await saveUserState(env.DB, phone, state);
     await sendSemesterMenu(env, phone);
     return;
@@ -757,6 +857,20 @@ async function handleUserMessage(env, message) {
       return;
     }
     await searchAndReply(env, phone, `${state.selectedLevel} semester ${lowered.split(":")[1]}`, state);
+    return;
+  }
+  const pageMatch = lowered.match(/^search:page:(\d+)$/);
+  if (interactiveId && pageMatch && state.lastSearchQuery) {
+    await searchAndReply(env, phone, state.lastSearchQuery, state, Number(pageMatch[1]));
+    return;
+  }
+  const paperButtonMatch = lowered.match(/^paper:(\d+)$/);
+  if (interactiveId && paperButtonMatch) {
+    await downloadPapers(env, phone, state, [Number(paperButtonMatch[1])]);
+    return;
+  }
+  if (interactiveId && lowered === "download:all") {
+    await downloadPapers(env, phone, state, "all");
     return;
   }
   if (state.awaitingEmail) {
@@ -827,13 +941,14 @@ async function handleUserMessage(env, message) {
     }
     return;
   }
-  if (/^all$/i.test(input)) {
-    await downloadPapers(env, phone, state, "all");
-    return;
-  }
-  const pdfMatch = input.match(/^(?:pdf|download)\s+(\d+)$/i);
-  if (pdfMatch) {
-    await downloadPapers(env, phone, state, [Number(pdfMatch[1])]);
+  const downloadCommand = parseDownloadCommand(input);
+  if (downloadCommand !== null) {
+    await downloadPapers(
+      env,
+      phone,
+      state,
+      downloadCommand === "all" ? "all" : [downloadCommand]
+    );
     return;
   }
   const textMatch = input.match(/^(?:text|copyable\s+text|get\s+copyable\s+text)\s+(\d+)$/i);
@@ -847,8 +962,17 @@ async function handleUserMessage(env, message) {
     return;
   }
   const filters = parseSearchFilters(input);
-  if (!filters.keywords.length && !filters.level && !filters.semester) {
+  if (!filters.keywords.length && !filters.level && !filters.semester && !filters.year) {
     await sendConfigured(env, phone, "help");
+    return;
+  }
+  if (requiresLevelSelection(filters)) {
+    state.pendingSearch = input;
+    state.lastResults = [];
+    delete state.lastSearchQuery;
+    delete state.lastSearchPage;
+    await saveUserState(env.DB, phone, state);
+    await sendLevelMenu(env, phone);
     return;
   }
   await searchAndReply(env, phone, input, state);
@@ -1884,9 +2008,12 @@ async function processWhatsAppWebhook(env, payload) {
     formatGhs,
     normalizePhone,
     normalizeSearch,
+    paginateResults,
+    parseDownloadCommand,
     parseGhsToPesewas,
     parsePercentToBasisPoints,
     parseSearchFilters,
+    requiresLevelSelection,
     renderTemplate,
     scorePaperMatch,
     summarizePremiumAnalytics,
