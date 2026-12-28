@@ -19,7 +19,7 @@ CREATE TABLE message_defaults (
 );
 
 INSERT INTO message_defaults (key, body) VALUES
-  ('welcome', 'Welcome to S-Code Past Questions!\nTell me what paper you need. For example:\nGeography level 300 semester 1\ngeo hist 300 s1\nEDU 301 2024\nYou can also choose a level below.'),
+  ('welcome', 'Welcome to S-Code Past Questions!\nTell us what paper you need. For example:\nGeography level 300 semester 1\ngeo hist 300 sem1\nYou can also choose a level below.'),
   ('help', 'Send a subject, course code, level, and/or semester to find papers. For example: geo hist 300 s1.'),
   ('level_prompt', 'Choose your level.'),
   ('semester_prompt', 'Choose a semester.'),
