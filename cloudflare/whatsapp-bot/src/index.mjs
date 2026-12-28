@@ -54,7 +54,7 @@ const SUBJECT_TERMS = new Set([
 
 const STOP_WORDS = new Set([
   "a", "and", "any", "for", "in", "of", "or", "past", "paper", "papers",
-  "question", "questions", "the", "to", "with"
+  "question", "questions", "the", "to", "with", "year"
 ]);
 
 export class HttpError extends Error {
@@ -567,7 +567,7 @@ async function searchAndReply(env, phone, query, state, requestedPage = 1) {
     papers: `${pageLabel}${lines.join("\n")}`,
     actions: hasPass
       ? "Tap Download 1 or Download all for this page. Reply with a paper number (1–10) or PDF 3 to choose another paper."
-      : "Search again to see other matches."
+      : "Free browser downloads are available below. Use Next if shown for more results."
   });
   if (hasPass) await sendDownloadButtons(env, phone);
   await sendSearchPageButtons(env, phone, page.page, page.totalPages, matches.length);

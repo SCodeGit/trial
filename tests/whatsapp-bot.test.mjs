@@ -14,7 +14,7 @@ test("search normalization accepts the blueprint's common abbreviations", () => 
     year: null,
     keywords: ["geography", "history"]
   });
-  assert.deepEqual(__test.parseSearchFilters("Geography level 300 semester 1 2024"), {
+  assert.deepEqual(__test.parseSearchFilters("Geography level 300 semester 1 year 2024"), {
     level: "Level 300",
     semester: "Semester 1",
     year: "2024",
