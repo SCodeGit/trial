@@ -19,6 +19,22 @@ const PUBLIC_SUBMISSION_PAGE_SIZE = 50;
 const PUBLIC_UPLOAD_RATE_WINDOW_MS = 60 * 60 * 1000;
 const PUBLIC_UPLOAD_MAX_PER_WINDOW = 8;
 const GITHUB_API = "https://api.github.com";
+const BOT_ADMIN_ACTIONS = new Set([
+  "dashboard",
+  "save-settings",
+  "save-messages",
+  "reset-messages",
+  "save-semester",
+  "delete-semester",
+  "save-promo",
+  "delete-promo",
+  "search-user",
+  "grant-pass",
+  "revoke-pass",
+  "list-papers",
+  "set-paper-diagram",
+  "sync-questions"
+]);
 
 function respond(res, status, value) {
   res.statusCode = status;
@@ -772,6 +788,53 @@ async function handleAction(req, res, action) {
   }
   checkOrigin(req);
   const body = req.body && typeof req.body === "object" ? req.body : {};
+  if (action === "bot-admin") {
+    requireRole(readSession(req), "admin");
+    if (typeof body.botAction !== "string" || !BOT_ADMIN_ACTIONS.has(body.botAction)) {
+      return respond(res, 400, { error: "Choose a valid bot administration action." });
+    }
+    const endpoint = process.env.BOT_WORKER_ADMIN_URL;
+    const bridgeSecret = process.env.BOT_ADMIN_API_SECRET;
+    if (!endpoint || !bridgeSecret || bridgeSecret.length < 16) {
+      return respond(res, 503, { error: "Bot administration is not connected. Configure its Worker URL and secure bridge secret." });
+    }
+    let workerUrl;
+    try {
+      workerUrl = new URL(endpoint);
+    } catch {
+      return respond(res, 503, { error: "BOT_WORKER_ADMIN_URL must be a valid HTTPS URL." });
+    }
+    if ((workerUrl.protocol !== "https:" &&
+        !(workerUrl.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(workerUrl.hostname))) ||
+        workerUrl.username || workerUrl.password || workerUrl.search || workerUrl.hash) {
+      return respond(res, 503, { error: "BOT_WORKER_ADMIN_URL must use HTTPS outside local development." });
+    }
+    let workerResponse;
+    try {
+      workerResponse = await fetch(workerUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-scode-admin-secret": bridgeSecret
+        },
+        body: JSON.stringify({
+          action: body.botAction,
+          payload: body.payload && typeof body.payload === "object" ? body.payload : {}
+        })
+      });
+    } catch (error) {
+      console.error("Bot admin Worker request failed:", error);
+      return respond(res, 502, { error: "Could not reach the bot administration service." });
+    }
+    let workerBody;
+    try {
+      workerBody = await workerResponse.json();
+    } catch {
+      return respond(res, 502, { error: "The bot administration service returned an unreadable response." });
+    }
+    return respond(res, workerResponse.status, workerBody);
+  }
+
 
   if (action === "admin-login") {
     const password = process.env.CMS_ADMIN_PASSWORD;

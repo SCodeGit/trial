@@ -6,5 +6,11 @@
     "api/ai.js": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/cms",
+      "destination": "/cms.html"
+    }
+  ]
 }
