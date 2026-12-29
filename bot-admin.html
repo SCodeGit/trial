@@ -628,7 +628,7 @@
 
     <div id="admin-app" hidden>
       <p class="banner-note">
-        Bot access, payment rules, fixed semester dates, promo codes, and student messages are enforced server-side by the Cloudflare Worker. All changes are recorded in the admin audit log.
+        Bot access, payment rules, optional semester calendar, promo codes, and student messages are enforced server-side by the Cloudflare Worker. All changes are recorded in the admin audit log.
       </p>
 
       <div id="readiness" class="card" aria-live="polite">Loading service status…</div>
@@ -647,7 +647,7 @@
           <div class="row">
             <div>
               <h2>Bot status &amp; launch readiness</h2>
-              <p class="hint">AI solving remains locked in Phase 1. Paid checkout stays unavailable until a valid price, semester, and Paystack configuration exist.</p>
+              <p class="hint">AI solving remains locked in Phase 1. Pass dates are calculated from successful purchases: semester access lasts four months, and full-level access lasts one year. Disable the pass lock to allow free WhatsApp downloads.</p>
             </div>
             <button id="sync-library" class="secondary" type="button">Sync question library</button>
           </div>
@@ -657,11 +657,16 @@
 
           <div class="grid">
             <label class="inline-check"><input id="bot-enabled" type="checkbox"> Bot enabled</label>
+            <label class="inline-check"><input id="pass-lock-enabled" type="checkbox"> Require a pass to download PDFs</label>
             <label class="inline-check"><input id="checkout-enabled" type="checkbox"> Paid checkout enabled</label>
             <label class="inline-check"><input id="combine-promos" type="checkbox"> Allow compatible promo codes to combine</label>
             <div>
               <label for="pass-price">Semester pass price (GHS)</label>
               <input id="pass-price" inputmode="decimal" placeholder="10.00">
+            </div>
+            <div>
+              <label for="full-level-price">Full-level pass price (GHS)</label>
+              <input id="full-level-price" inputmode="decimal" placeholder="20.00">
             </div>
             <div>
               <label for="default-timezone">Default time zone</label>
@@ -692,7 +697,7 @@
               <thead>
                 <tr>
                   <th>WhatsApp number</th>
-                  <th>Semester</th>
+                  <th>Level / coverage</th>
                   <th>Access source</th>
                   <th>Pass ends</th>
                   <th>Lifetime verified paid</th>
@@ -723,7 +728,7 @@
       <section id="panel-semesters" class="panel" role="tabpanel" hidden>
         <div class="card">
           <h2>Fixed semester calendar</h2>
-          <p class="hint">Passes always expire on the configured semester end date—never a rolling duration after payment. During vacation breaks, checkout assigns the next upcoming semester; if none is configured, sales are blocked.</p>
+          <p class="hint">Passes expire on the configured semester end date. Overlapping active semesters are allowed; checkout assigns the active semester ending soonest. During breaks, it assigns the next upcoming semester.</p>
           <input id="semester-id" type="hidden">
           <div class="grid">
             <div><label for="semester-label">Semester name</label><input id="semester-label" maxlength="100" placeholder="2026/2027 Semester 1"></div>
@@ -783,8 +788,25 @@
           <div class="grid">
             <div><label for="user-phone">WhatsApp number</label><input id="user-phone" inputmode="tel" placeholder="233..."></div>
             <div class="actions" style="align-self: end; margin-top: 0;"><button id="search-user" type="button">Search student</button></div>
-            <div><label for="grant-semester">Semester for manual pass</label><select id="grant-semester"><option value="">Choose semester</option></select></div>
-            <div><label for="access-reason">Reason for access change</label><input id="access-reason" maxlength="500" placeholder="Support case or approval reason"></div>
+            <div>
+              <label for="grant-level">Level for manual pass</label>
+              <select id="grant-level">
+                <option value="">Choose level</option>
+                <option value="100">Level 100</option>
+                <option value="200">Level 200</option>
+                <option value="300">Level 300</option>
+                <option value="400">Level 400</option>
+              </select>
+            </div>
+            <div>
+              <label for="grant-semester">Pass coverage</label>
+              <select id="grant-semester">
+                <option value="">Choose coverage</option>
+                <option value="1">Semester 1 (four months)</option>
+                <option value="2">Semester 2 (four months)</option>
+                <option value="ALL">Full level (one year)</option>
+              </select>
+            </div>
           </div>
           <div class="actions"><button id="grant-pass" type="button">Grant pass</button></div>
           <p id="user-status" class="status" role="status" aria-live="polite"></p>
@@ -828,7 +850,7 @@
       result_intro: "Search result list, result cap, and allowed follow-up commands.",
       no_results: "Shown when no matching papers are indexed.",
       paywall: "Shown when a student has no active semester pass.",
-      registration_closed: "Shown if checkout is disabled or no semester is configured.",
+      registration_closed: "Shown if checkout or the requested pass price is not configured.",
       email_prompt: "Requests the email Paystack requires for checkout.",
       payment_started: "Sent with the secure checkout URL and payment reference.",
       payment_pending: "Sent when a recovery check is not yet confirmed.",
@@ -945,7 +967,6 @@
         addReadiness("WhatsApp Cloud API", data.whatsappReady),
         addReadiness("Paystack", data.paystackReady),
         addReadiness("Renewal template", data.renewalTemplateReady),
-        addReadiness("Semester calendar", data.settings.calendarReady),
         addReadiness("AI solver (locked)", !data.settings.aiSolverEnabled)
       );
       readiness.append(list);
@@ -969,9 +990,11 @@
 
       renderPremiumAnalytics(data.premium);
       document.getElementById("bot-enabled").checked = data.settings.botEnabled;
+      document.getElementById("pass-lock-enabled").checked = data.settings.passLockEnabled;
       document.getElementById("checkout-enabled").checked = data.settings.checkoutEnabled;
       document.getElementById("combine-promos").checked = data.settings.allowPromoCombinations;
       document.getElementById("pass-price").value = data.settings.priceGhs;
+      document.getElementById("full-level-price").value = data.settings.fullLevelPriceGhs;
       document.getElementById("default-timezone").value = data.settings.timezone;
       document.getElementById("website-url").value = data.settings.websiteUrl;
       if (!document.getElementById("semester-timezone").value) {
@@ -1019,9 +1042,11 @@
         const row = document.createElement("tr");
         [
           member.phone,
-          member.label,
+          member.semester === "ALL"
+            ? `Full Level ${member.level}`
+            : `Level ${member.level} Semester ${member.semester}`,
           sourceNames[member.source] || member.source,
-          member.end_date,
+          member.expires_at,
           formatGhs(member.paid_amount_pesewas),
           String(member.paid_payments)
         ].forEach((value) => {
@@ -1098,10 +1123,7 @@
     function renderSemesters(semesters) {
       const body = document.getElementById("semester-list");
       body.replaceChildren();
-      const select = document.getElementById("grant-semester");
-      select.replaceChildren(new Option("Choose semester", ""));
       semesters.forEach((semester) => {
-        select.append(new Option(`${semester.label} (${semester.start_date} – ${semester.end_date})`, semester.id));
         const row = document.createElement("tr");
         [semester.label, semester.start_date, semester.end_date, semester.timezone].forEach((value) => {
           const cell = document.createElement("td");
@@ -1119,6 +1141,9 @@
           document.getElementById("semester-start").value = semester.start_date;
           document.getElementById("semester-end").value = semester.end_date;
           document.getElementById("semester-timezone").value = semester.timezone;
+          document.getElementById("save-semester").textContent = "Update semester";
+          status("semester-status", `Editing ${semester.label}. Update the fields and save.`, "success");
+          document.getElementById("semester-label").focus();
         });
         const remove = document.createElement("button");
         remove.type = "button";
@@ -1206,7 +1231,10 @@
         const item = document.createElement("div");
         item.className = "pass-item";
         const label = document.createElement("span");
-        label.textContent = `${pass.label}: ${pass.status} · ${pass.start_date} to ${pass.end_date} · ${pass.source}${pass.reason ? ` · ${pass.reason}` : ""}`;
+        const passLabel = pass.semester === "ALL"
+          ? `Full Level ${pass.level}`
+          : `Level ${pass.level} Semester ${pass.semester}`;
+        label.textContent = `${passLabel}: ${pass.status} · expires ${pass.expires_at} · ${pass.source}${pass.reason ? ` · ${pass.reason}` : ""}`;
         item.append(label);
         if (pass.status === "active") {
           const revoke = document.createElement("button");
@@ -1214,12 +1242,14 @@
           revoke.className = "danger";
           revoke.textContent = "Revoke";
           revoke.addEventListener("click", () => {
-            const reason = document.getElementById("access-reason").value.trim();
-            if (reason.length < 3) {
-              status("user-status", "Enter a reason before revoking access.", "error");
+            const reason = window.prompt("Reason for revoking access:");
+            if (reason === null) return;
+            const trimmedReason = reason.trim();
+            if (trimmedReason.length < 3 || trimmedReason.length > 500) {
+              status("user-status", "Enter a revocation reason between 3 and 500 characters.", "error");
               return;
             }
-            run("revoke-pass", { passId: pass.id, reason }, "user-status", "Pass revoked.", renderUser);
+            run("revoke-pass", { passId: pass.id, reason: trimmedReason }, "user-status", "Pass revoked.", renderUser);
           });
           item.append(revoke);
         }
@@ -1254,6 +1284,7 @@
       document.getElementById("semester-start").value = "";
       document.getElementById("semester-end").value = "";
       document.getElementById("semester-timezone").value = dashboard?.settings.timezone || "Africa/Accra";
+      document.getElementById("save-semester").textContent = "Save semester";
     }
 
     function clearPromoForm() {
@@ -1301,9 +1332,11 @@
     document.getElementById("save-settings").addEventListener("click", () => {
       run("save-settings", {
         botEnabled: document.getElementById("bot-enabled").checked,
+        passLockEnabled: document.getElementById("pass-lock-enabled").checked,
         checkoutEnabled: document.getElementById("checkout-enabled").checked,
         allowPromoCombinations: document.getElementById("combine-promos").checked,
         priceGhs: document.getElementById("pass-price").value.trim(),
+        fullLevelPriceGhs: document.getElementById("full-level-price").value.trim(),
         timezone: document.getElementById("default-timezone").value.trim(),
         websiteUrl: document.getElementById("website-url").value.trim()
       }, "overview-status", "Settings saved.", renderDashboard);
@@ -1333,7 +1366,10 @@
         startDate: document.getElementById("semester-start").value,
         endDate: document.getElementById("semester-end").value,
         timezone: document.getElementById("semester-timezone").value.trim()
-      }, "semester-status", "Semester saved.", refreshDashboard);
+      }, "semester-status", "Semester saved.", () => {
+        clearSemesterForm();
+        refreshDashboard();
+      });
     });
     document.getElementById("clear-semester").addEventListener("click", clearSemesterForm);
     document.getElementById("promo-type").addEventListener("change", updatePromoValue);
@@ -1355,15 +1391,10 @@
       run("search-user", { phone: document.getElementById("user-phone").value.trim() }, "user-status", "Student records loaded.", renderUser);
     });
     document.getElementById("grant-pass").addEventListener("click", () => {
-      const reason = document.getElementById("access-reason").value.trim();
-      if (reason.length < 3) {
-        status("user-status", "Enter a reason before granting access.", "error");
-        return;
-      }
       run("grant-pass", {
         phone: document.getElementById("user-phone").value.trim(),
-        semesterId: document.getElementById("grant-semester").value,
-        reason
+        level: document.getElementById("grant-level").value,
+        semester: document.getElementById("grant-semester").value
       }, "user-status", "Pass granted.", renderUser);
     });
     document.getElementById("search-papers").addEventListener("click", () => {

@@ -1,6 +1,6 @@
 "use strict";
 
-const { PDFDocument, StandardFonts, degrees, rgb } = require("pdf-lib");
+const { PDFDocument, PDFName, PDFString, StandardFonts, degrees, rgb } = require("pdf-lib");
 
 const WATERMARK_MARKER = "scode-past-questions-watermark-v1";
 
@@ -27,14 +27,27 @@ async function watermarkPdf(content, origin, options = {}) {
     const footerWidth = font.widthOfTextAtSize(label, footerSize);
     const markSize = Math.min(24, Math.max(10, width / (label.length * 0.65)));
     const markWidth = font.widthOfTextAtSize(label, markSize);
+    const footerX = Math.max(8, (width - footerWidth) / 2);
+    const footerY = 10;
     page.drawText(label, {
-      x: Math.max(8, (width - footerWidth) / 2),
-      y: 10,
+      x: footerX,
+      y: footerY,
       size: footerSize,
       font,
       color: rgb(0.2, 0.2, 0.2),
       opacity: 0.65
     });
+    page.node.addAnnot(pdf.context.obj({
+      Type: PDFName.of("Annot"),
+      Subtype: PDFName.of("Link"),
+      Rect: [footerX, footerY - 2, footerX + footerWidth, footerY + footerSize + 2],
+      Border: [0, 0, 0],
+      A: {
+        Type: PDFName.of("Action"),
+        S: PDFName.of("URI"),
+        URI: PDFString.of(`${origin}/`)
+      }
+    }));
     page.drawText(label, {
       x: (width - markWidth) / 2,
       y: height / 2,
