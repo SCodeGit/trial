@@ -5,36 +5,63 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a1f44">
   <title>Past Questions CMS | SCode Studio</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem("scode-theme") === "dark" ? "dark" : "light";</script>
   <style>
     :root {
       color-scheme: light;
       font-family: "Segoe UI", Arial, sans-serif;
-      color: #10254a;
-      background: #f2f5fa;
+      color: var(--text);
+      background: var(--page-bg);
       font-synthesis: none;
+      --page-bg: #f2f5fa;
+      --surface: #fff;
+      --text: #10254a;
+      --muted: #536581;
+      --border: #d7dfeb;
+      --border-subtle: #e3e8f0;
+      --control-border: #b9c6d9;
+      --control-bg: #fff;
+      --link: #17408b;
+      --header-bg: #0a1f44;
+      --status-bg: #edf3fc;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page-bg: #0b1220;
+      --surface: #131e30;
+      --text: #e5edf7;
+      --muted: #aab8ca;
+      --border: #2c3b52;
+      --border-subtle: #26354a;
+      --control-border: #40516a;
+      --control-bg: #111b2b;
+      --link: #93c5fd;
+      --header-bg: #071529;
+      --status-bg: #1b2a40;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; }
+    body { margin: 0; min-height: 100vh; color: var(--text); background: var(--page-bg); }
     header {
       padding: 22px max(20px, calc((100% - 1040px) / 2));
       color: #fff;
-      background: #0a1f44;
+      background: var(--header-bg);
     }
     header a { color: #ffda70; text-decoration: none; }
     header a:hover { text-decoration: underline; }
     .brand { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    .header-actions { display: flex; align-items: center; gap: 12px; }
     .brand strong { font-size: 1.2rem; }
     main { width: min(100% - 32px, 920px); margin: 30px auto 60px; }
     h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 5vw, 2.2rem); }
     h2 { margin: 0 0 14px; font-size: 1.2rem; }
     p { line-height: 1.55; }
-    .intro { margin: 0 0 24px; color: #465879; }
+    .intro { margin: 0 0 24px; color: var(--muted); }
     .card {
       margin: 18px 0;
       padding: clamp(18px, 4vw, 26px);
-      border: 1px solid #d7dfeb;
+      border: 1px solid var(--border);
       border-radius: 14px;
-      background: #fff;
+      background: var(--surface);
       box-shadow: 0 8px 26px rgba(10, 31, 68, .06);
     }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -43,8 +70,10 @@
       width: 100%;
       min-height: 44px;
       padding: 10px 12px;
-      border: 1px solid #b9c6d9;
+      border: 1px solid var(--control-border);
       border-radius: 8px;
+      color: var(--text);
+      background: var(--control-bg);
       font: inherit;
     }
     input:focus, select:focus, button:focus-visible, a:focus-visible, summary:focus-visible {
@@ -62,34 +91,60 @@
     button:disabled, input:disabled, select:disabled { opacity: .58; cursor: not-allowed; }
     .secondary { color: #143267; background: #fff; }
     .secondary:hover:not(:disabled) { color: #fff; }
-    .hint { margin: 6px 0 0; color: #536581; font-size: .9rem; }
-    .status { margin: 14px 0 0; padding: 12px; border-radius: 8px; background: #edf3fc; white-space: pre-line; }
+    .hint { margin: 6px 0 0; color: var(--muted); font-size: .9rem; }
+    .status { margin: 14px 0 0; padding: 12px; border-radius: 8px; background: var(--status-bg); white-space: pre-line; }
     .status[data-kind="error"] { color: #801d1d; background: #fff0ef; }
     .status[data-kind="success"] { color: #14532d; background: #eaf8ef; }
     .status:empty { display: none; }
     .file-list { margin: 10px 0 0; padding: 0; list-style: none; }
-    .file-list li { padding: 10px 0; border-top: 1px solid #e3e8f0; overflow-wrap: anywhere; }
-    .file-list a { color: #17408b; }
+    .file-list li { padding: 10px 0; border-top: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+    .file-list a { color: var(--link); }
     .file-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .file-actions button { padding: 8px 12px; }
     .contributor-list { margin: 10px 0 0; padding: 0; list-style: none; }
-    .contributor-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #e3e8f0; }
+    .contributor-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-subtle); }
     .hidden { display: none !important; }
     .invite-output { display: flex; gap: 10px; align-items: end; }
     .invite-output input { font-family: ui-monospace, Consolas, monospace; }
     details { margin-top: 20px; }
     summary { cursor: pointer; font-weight: 650; }
-    .folder-admin-tools { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e3e8f0; }
+    .folder-admin-tools { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
     .review-submission { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
     .review-submission p { margin: 4px 0; }
-    .review-editor { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e3e8f0; }
+    .review-editor { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
     .review-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
     .review-actions button { width: auto; min-width: 150px; }
+    .theme-toggle { width: auto; min-height: 40px; padding-inline: 14px; color: #fff; background: transparent; border-color: rgba(255,255,255,.4); }
+    .theme-toggle:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+    .admin-link-card {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 16px;
+      align-items: center;
+      margin: 18px 0;
+      padding: 18px 20px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      background: linear-gradient(135deg, var(--surface), var(--status-bg));
+      text-decoration: none;
+      transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+    }
+    .admin-link-card:hover { transform: translateY(-2px); border-color: #10b981; box-shadow: 0 10px 24px rgba(16,185,129,.12); }
+    .admin-link-card span { font-weight: 700; }
+    .admin-link-card small { color: var(--muted); line-height: 1.45; }
+    .admin-link-card strong { grid-column: 2; grid-row: 1 / span 2; color: #10b981; font-size: 1.5rem; }
+    :root[data-theme="dark"] .secondary { color: var(--text); background: #1a2940; }
+    :root[data-theme="dark"] .secondary:hover:not(:disabled) { color: #fff; background: #2c405e; }
+    :root[data-theme="dark"] .status[data-kind="error"] { color: #fecaca; background: #3a1c25; }
+    :root[data-theme="dark"] .status[data-kind="success"] { color: #bbf7d0; background: #173729; }
+    :root[data-theme="dark"] .card { box-shadow: 0 12px 32px rgba(0,0,0,.22); }
     @media (max-width: 640px) {
       .grid { grid-template-columns: 1fr; gap: 0; }
       .invite-output { align-items: stretch; flex-direction: column; }
       .brand { align-items: flex-start; }
+      .header-actions { align-items: flex-end; flex-direction: column; }
       .file-row, .contributor-list li, .review-submission { align-items: flex-start; flex-direction: column; }
       .review-actions button { width: 100%; }
     }
@@ -99,7 +154,10 @@
   <header>
     <div class="brand">
       <strong>SCode Studio · Past Questions CMS</strong>
-      <a href="./index.html">View public site</a>
+      <div class="header-actions">
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">Switch to dark mode</button>
+        <a href="./index.html">View public site</a>
+      </div>
     </div>
   </header>
   <main>
@@ -139,7 +197,11 @@
     <section id="admin-panel" class="card hidden" aria-labelledby="admin-title">
       <h2 id="admin-title">Administrator · issue contributor invite</h2>
       <p class="hint">Create a one-use code after confirming who should have access. Send the code privately; it expires in 48 hours.</p>
-      <p><a href="./bot-admin.html">Open WhatsApp bot controls and student messages</a></p>
+      <a class="admin-link-card" href="./bot-admin.html">
+        <span>WhatsApp Bot Admin</span>
+        <small>Manage bot access, pricing, payments, student messages, and the AI paper solver.</small>
+        <strong aria-hidden="true">→</strong>
+      </a>
       <button id="issue-invite" type="button">Create invite code</button>
       <div id="invite-result" class="hidden">
         <label for="invite-output">Share this code privately (shown only once)</label>
@@ -277,6 +339,21 @@
   <script>
     (() => {
       "use strict";
+      const themeToggle = document.getElementById("theme-toggle");
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+      function setTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        localStorage.setItem("scode-theme", theme);
+        const dark = theme === "dark";
+        themeColorMeta.content = dark ? "#071529" : "#0a1f44";
+        themeToggle.textContent = dark ? "Switch to light mode" : "Switch to dark mode";
+        themeToggle.setAttribute("aria-pressed", String(dark));
+      }
+      setTheme(document.documentElement.dataset.theme || "light");
+      themeToggle.addEventListener("click", () => {
+        setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+      });
+
 
       const owner = "SCodeGit";
       const repository = "trial";

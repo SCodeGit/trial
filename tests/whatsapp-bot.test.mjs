@@ -61,12 +61,65 @@ test("subject searches match paper titles and apply all specified filters", () =
   assert.ok(__test.scorePaperMatch(geographyPaper, __test.parseSearchFilters("Geography 300 semester 1")) > 0);
   assert.equal(__test.scorePaperMatch(historyPaper, __test.parseSearchFilters("Geography 300 semester 1")), 0);
   assert.equal(__test.scorePaperMatch(geographyPaper, __test.parseSearchFilters("Geography 300 semester 1 2024")), 0);
-  assert.equal(__test.scorePaperMatch(historyPaper, __test.parseSearchFilters("geo hist 300 sem1")), 0);
-  assert.equal(__test.scorePaperMatch(geographyPaper, __test.parseSearchFilters("geo hist 300 sem1")), 0);
+  assert.ok(__test.scorePaperMatch(historyPaper, __test.parseSearchFilters("geo hist 300 sem1")) > 0);
+  assert.ok(__test.scorePaperMatch(geographyPaper, __test.parseSearchFilters("geo hist 300 sem1")) > 0);
   assert.equal(__test.requiresLevelSelection(__test.parseSearchFilters("Geography")), true);
   assert.equal(__test.requiresLevelSelection(__test.parseSearchFilters("Geography 300")), false);
   assert.equal(__test.requiresSemesterSelection(__test.parseSearchFilters("Geography 300")), true);
   assert.equal(__test.requiresSemesterSelection(__test.parseSearchFilters("Geography 300 sem 1")), false);
+  assert.ok(__test.scorePaperMatch(geographyPaper, {
+    level: "Level 300", semester: "Semester 1", year: null,
+    subjects: ["geography", "history"], includeGeneral: false, courseCode: null, keywords: []
+  }) > 0);
+  assert.ok(__test.scorePaperMatch(historyPaper, {
+    level: "Level 300", semester: "Semester 1", year: null,
+    subjects: ["geography", "history"], includeGeneral: false, courseCode: null, keywords: []
+  }) > 0);
+  assert.ok(__test.scorePaperMatch({
+    name: "CORE COURSE",
+    program: "General CoE"
+  }, {
+    level: null, semester: null, year: null,
+    subjects: [], includeGeneral: true, courseCode: null, keywords: []
+  }) > 0);
+  assert.ok(__test.scorePaperMatch({
+    name: "2024 TEJS-329 Curriculum in History",
+    program: "Geography and History"
+  }, {
+    level: null, semester: null, year: null,
+    subjects: [], includeGeneral: false, courseCode: "TEJS 329", keywords: []
+  }) > 0);
+});
+
+test("Gemini query parsing corrects subject typos and extracts general-course intent", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.match(String(url), /gemini-2\.5-flash:generateContent/);
+    const request = JSON.parse(options.body);
+    assert.equal(request.generationConfig.temperature, 0.1);
+    assert.equal(request.generationConfig.responseMimeType, "application/json");
+    assert.match(request.contents[0].parts[0].text, /geography and istory 200 and genreal course inclusive/);
+    return Response.json({ candidates: [{ content: { parts: [{
+      text: JSON.stringify({
+        intent: "search", subjects: ["Geography", "History"], includeGeneral: true,
+        level: "200", semester: null, year: null, courseCode: null, reply: null
+      })
+    }] } }] });
+  });
+  const parsed = await __test.parseQueryWithGemini(
+    "geography and istory 200 and genreal course inclusive",
+    { GEMINI_API_KEY: "test-key" },
+    { level: null, semester: null, programme: null, lastQuery: null }
+  );
+  assert.deepEqual(parsed, {
+    intent: "search",
+    subjects: ["geography", "history"],
+    includeGeneral: true,
+    level: "200",
+    semester: null,
+    year: null,
+    courseCode: null,
+    reply: null
+  });
 });
 
 test("WhatsApp browsing requires question type, level, semester, and exact programme", async (t) => {
@@ -119,10 +172,13 @@ test("WhatsApp browsing requires question type, level, semester, and exact progr
     welcome: "Welcome.",
     level_prompt: "Choose your level.",
     semester_prompt: "Choose a semester.",
-    result_intro: "Found {count} matching past questions:\n{papers}\n{actions}"
+    result_intro: "Found {count} matching past questions:\n{papers}\n{actions}",
+    no_results: "No matching past questions."
   };
   let userState = null;
   let rateCount = 0;
+  let paperSearchValues = null;
+  let paperSearchRows = null;
   const settings = [{ key: "bot_enabled", value: "1" }];
   const db = {
     prepare(query) {
@@ -153,15 +209,15 @@ test("WhatsApp browsing requires question type, level, semester, and exact progr
                 return { results: programs.map((program) => ({ program })) };
               }
               if (query.includes("FROM papers")) {
-                const [level, , semester, , program, , category] = values;
-                return {
-                  results: papers.filter((paper) =>
+                paperSearchValues = values;
+                const [level, , semester, , program, , , category] = values;
+                paperSearchRows = papers.filter((paper) =>
                     (!level || paper.level === level) &&
                     (!semester || paper.semester === semester) &&
                     (!program || paper.program === program) &&
                     (!category || paper.category === category)
-                  )
-                };
+                  );
+                return { results: paperSearchRows };
               }
               return { results: [] };
             },
@@ -175,7 +231,20 @@ test("WhatsApp browsing requires question type, level, semester, and exact progr
       };
     }
   };
-  t.mock.method(globalThis, "fetch", async (_url, options) => {
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      const request = JSON.parse(options.body);
+      assert.equal(request.generationConfig.temperature, 0.1);
+      assert.equal(request.generationConfig.responseMimeType, "application/json");
+      assert.match(request.contents[0].parts[0].text, /"programme":"Geography and History"/);
+      assert.match(request.contents[0].parts[0].text, /"lastQuery":"Level 300 semester 1"/);
+      return Response.json({ candidates: [{ content: { parts: [{
+        text: JSON.stringify({
+          intent: "search", subjects: ["history"], includeGeneral: false,
+          level: null, semester: null, year: null, courseCode: null, reply: null
+        })
+      }] } }] });
+    }
     outbound.push(JSON.parse(options.body));
     return new Response(JSON.stringify({ messages: [{ id: "wamid.outbound" }] }), { status: 200 });
   });
@@ -183,7 +252,8 @@ test("WhatsApp browsing requires question type, level, semester, and exact progr
     DB: db,
     WHATSAPP_ACCESS_TOKEN: "token",
     WHATSAPP_PHONE_NUMBER_ID: "phone-id",
-    WHATSAPP_API_VERSION: "v22.0"
+    WHATSAPP_API_VERSION: "v22.0",
+    GEMINI_API_KEY: "query-test-key"
   };
   const phone = "233240000001";
   const send = (id) => __test.handleUserMessage(env, id
@@ -210,6 +280,12 @@ test("WhatsApp browsing requires question type, level, semester, and exact progr
   assert.ok(selectedProgram.id.startsWith("program:select:"));
   await send(selectedProgram.id);
 
+  assert.deepEqual(paperSearchValues, [
+    "Level 300", "Level 300", "Semester 1", "Semester 1",
+    "Geography and History", "Geography and History", 0, "exam", "exam"
+  ]);
+  assert.equal(paperSearchRows.length, 2);
+  assert.equal(userState.lastSearchFilters, null);
   assert.equal(userState.lastSearchProgram, "Geography and History");
   assert.equal(userState.lastSearchCategory, "exam");
   assert.deepEqual(userState.lastResults, [
@@ -219,6 +295,15 @@ test("WhatsApp browsing requires question type, level, semester, and exact progr
   const resultsText = outbound.filter((message) => message.type === "text").at(-1).text.body;
   assert.match(resultsText, /2023 Regional Geography\.pdf/);
   assert.doesNotMatch(resultsText, /2023 English Language\.pdf|2023 Quiz Geography\.pdf/);
+
+  await __test.handleUserMessage(env, {
+    from: phone, type: "text", text: { body: "only history" }
+  });
+  assert.equal(userState.selectedLevel, "Level 300");
+  assert.equal(userState.selectedSemester, "Semester 1");
+  assert.equal(userState.lastSearchProgram, "Geography and History");
+  assert.deepEqual(userState.lastSearchFilters.subjects, ["history"]);
+  assert.deepEqual(userState.lastResults, [papers[1].path]);
 });
 
 test("paper matching deduplicates identical filenames and only grants access by matching pass scope", async () => {
@@ -265,6 +350,274 @@ test("paper matching deduplicates identical filenames and only grants access by 
   assert.equal(await __test.hasPassForPaper(freeDb, "233240000001", paper, now), true);
   assert.equal(__test.passExpiry("2026-12-29T13:00:00.000Z", "1"), "2027-04-29T13:00:00.000Z");
   assert.equal(__test.passExpiry("2026-12-29T13:00:00.000Z", "ALL"), "2027-12-29T13:00:00.000Z");
+});
+
+test("AI solver access follows whitelist, full-level pass, free, paywall, and blocked precedence", async () => {
+  const now = new Date("2027-01-01T00:00:00.000Z");
+  const makeDb = ({ access = false, fullPass = false, solver = "false", paywall = "false" } = {}) => ({
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => {
+              if (query.includes("FROM ai_access")) return access ? { 1: 1 } : null;
+              if (query.includes("FROM passes")) return fullPass ? { 1: 1 } : null;
+              if (query.includes("FROM settings")) {
+                return { value: values[0] === "ai_solver_enabled" ? solver : paywall };
+              }
+              return null;
+            }
+          };
+        }
+      };
+    }
+  });
+  const use = (options) => __test.canUseAiSolver({ DB: makeDb(options) }, "233240000001", now);
+
+  assert.equal(await use({ access: true }), "allow");
+  assert.equal(await use({ fullPass: true }), "allow");
+  assert.equal(await use({ solver: "true" }), "allow");
+  assert.equal(await use({ solver: "true", paywall: "true" }), "paywall");
+  assert.equal(await use({}), "blocked");
+});
+
+test("completing a full-level pass grants matching AI access", async () => {
+  const statements = [];
+  const payment = {
+    reference: "full-payment",
+    phone: "233240000001",
+    amount_pesewas: 1500,
+    semester_id: null,
+    level: "300",
+    semester: "ALL",
+    status: "paid",
+    paid_at: "2026-12-29T12:00:00.000Z",
+    created_at: "2026-12-29T11:00:00.000Z",
+    pass_expires_at: null,
+    product_type: "pass"
+  };
+  const db = {
+    prepare(query) {
+      return {
+        query,
+        values: [],
+        bind(...values) { this.values = values; return this; },
+        first: async () => query.includes("FROM payments") ? payment : null
+      };
+    },
+    batch: async (batch) => {
+      statements.push(...batch);
+      return batch.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  await __test.completePaidPayment({ DB: db }, payment.reference);
+  const grant = statements.find((statement) => statement.query.includes("INSERT INTO ai_access"));
+  assert.ok(grant);
+  assert.match(grant.query, /'full_package'/);
+  assert.equal(grant.values[0], payment.phone);
+  assert.equal(grant.values[2], payment.reference);
+  assert.equal(grant.values[1], "2027-12-29T12:00:00.000Z");
+});
+
+test("I paid verifies the latest pending Paystack transaction", async (t) => {
+  const phone = "233240000001";
+  const reference = "SCPQAI-verify-test";
+  const payment = {
+    reference,
+    phone,
+    email: "student@example.com",
+    amount_pesewas: 500,
+    currency: "GHS",
+    product_type: "ai_addon",
+    level: null,
+    semester: null,
+    semester_id: null,
+    status: "pending",
+    paid_at: null,
+    created_at: "2026-12-29T10:00:00.000Z",
+    pass_expires_at: null
+  };
+  const settings = [{ key: "bot_enabled", value: "1" }];
+  const grants = [];
+  let paystackCalls = 0;
+  const db = {
+    prepare(query) {
+      return {
+        query,
+        values: [],
+        bind(...values) { this.values = values; return this; },
+        first: async () => {
+          if (query.includes("FROM user_state")) return null;
+          if (query.includes("FROM inbound_rate_limits")) return { message_count: 1 };
+          if (query.includes("FROM settings")) return { value: "1" };
+          if (query.includes("FROM payments")) return payment;
+          return null;
+        },
+        all: async () => ({ results: settings }),
+        run: async () => {
+          if (query.startsWith("UPDATE payments SET status = 'paid'")) payment.status = "paid";
+          return { meta: { changes: 1 } };
+        }
+      };
+    },
+    batch: async (statements) => {
+      for (const statement of statements) {
+        if (statement.query.startsWith("UPDATE payments SET pass_expires_at")) {
+          payment.pass_expires_at = statement.values[0];
+        }
+        if (statement.query.includes("INSERT INTO ai_access")) grants.push(statement);
+      }
+      return statements.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (String(url).includes("/transaction/verify/")) {
+      paystackCalls += 1;
+      return Response.json({ status: true, data: {
+        reference,
+        status: "success",
+        amount: 500,
+        currency: "GHS",
+        metadata: { wa_id: phone, type: "ai_addon" },
+        customer: { email: payment.email }
+      } });
+    }
+    sent.push(JSON.parse(options.body));
+    return new Response(null, { status: 200 });
+  });
+  const env = {
+    DB: db,
+    PAYSTACK_SECRET_KEY: "test-secret",
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+  await __test.handleUserMessage(env, {
+    from: phone, type: "text", text: { body: "I paid" }
+  });
+
+  assert.equal(paystackCalls, 1);
+  assert.equal(payment.status, "paid");
+  assert.equal(payment.pass_expires_at, "2027-04-29T10:00:00.000Z");
+  assert.equal(grants.length, 1);
+  assert.match(grants[0].query, /'paystack_addon'/);
+  assert.ok(sent.some((message) => message.type === "text" &&
+    /AI Paper Solver access is active/.test(message.text.body)));
+});
+
+test("AI solver refuses free-form questions and papers without an indexed OCR hash", async (t) => {
+  const sent = [];
+  const settings = [{ key: "bot_enabled", value: "1" }];
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => {
+              if (query.includes("FROM user_state")) return null;
+              if (query.includes("FROM inbound_rate_limits")) return { message_count: 1 };
+              if (query.includes("FROM papers")) {
+                return { path: values[0], name: "Unindexed.pdf", blob_sha: null };
+              }
+              return null;
+            },
+            all: async () => ({ results: settings }),
+            run: async () => ({ meta: { changes: 1 } })
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return new Response(null, { status: 200 });
+  });
+  const env = {
+    DB: db,
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+  await __test.handleUserMessage(env, {
+    from: "233240000001",
+    type: "text",
+    text: { body: "What is the function of chlorophyll?" }
+  });
+  await __test.handleAiSolve(env, "233240000001", {
+    currentPaperPath: "papers/unindexed.pdf"
+  });
+  assert.deepEqual(sent.map((message) => message.text.body), [
+    "I can only solve indexed S-Code PQ past questions. Pick a paper from the library first.",
+    "AI solving isn't ready for this paper yet. Please download the PDF above to review it."
+  ]);
+});
+
+test("AI solver uses OCR once, stores the answer in D1, and sends WhatsApp-safe chunks", async (t) => {
+  const answer = ("Worked solution. ".repeat(300)).trim();
+  let cachedAnswer = null;
+  let geminiCalls = 0;
+  const sentMessages = [];
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => {
+              if (query.includes("FROM ai_access")) return { 1: 1 };
+              if (query.includes("FROM papers")) {
+                return { path: "papers/example.pdf", name: "Example.pdf", blob_sha: "paper-sha" };
+              }
+              if (query.includes("FROM ai_answers")) {
+                return cachedAnswer ? { answer_text: cachedAnswer, created_at: "2027-01-01T00:00:00.000Z" } : null;
+              }
+              return null;
+            },
+            run: async () => {
+              if (query.startsWith("INSERT OR IGNORE INTO ai_answers")) cachedAnswer = values[2];
+              if (query.startsWith("UPDATE ai_answers")) cachedAnswer = values[0];
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    if (String(url).includes("/.ai-answers/")) return new Response(null, { status: 404 });
+    if (String(url).includes("/.ai-cache/")) {
+      return Response.json({ sha: "paper-sha", pages: [{ page: 1, text: "Question 1: Explain photosynthesis." }] });
+    }
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      geminiCalls += 1;
+      const request = JSON.parse(options.body);
+      assert.match(request.contents[0].parts[0].text, /Solve question 1 only/);
+      return Response.json({ candidates: [{ content: { parts: [{ text: answer }] } }] });
+    }
+    sentMessages.push(JSON.parse(options.body));
+    return new Response(null, { status: 200 });
+  });
+  const env = {
+    DB: db,
+    GEMINI_API_KEY: "test-key",
+    QUESTION_GITHUB_OWNER: "SCodeGit",
+    QUESTION_GITHUB_REPOSITORY: "trial",
+    QUESTION_GITHUB_BRANCH: "main",
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+  const state = { currentPaperPath: "papers/example.pdf" };
+
+  await __test.handleAiSolve(env, "233240000001", state, 1);
+  await __test.handleAiSolve(env, "233240000001", state, 1);
+
+  assert.equal(geminiCalls, 1);
+  assert.equal(cachedAnswer, answer);
+  const chunks = sentMessages.map((message) => message.text.body);
+  assert.ok(chunks.length >= 3);
+  assert.ok(chunks.every((chunk) => chunk.length < 4000));
+  assert.equal(chunks.join(""), answer + answer);
 });
 
 test("interactive WhatsApp labels are truncated without changing tap IDs", () => {
@@ -318,6 +671,10 @@ test("download commands cover bulk, page-local paper numbers, and explicit PDF r
   assert.equal(__test.parseDownloadCommand("3"), 3);
   assert.equal(__test.parseDownloadCommand("PDF 10"), 10);
   assert.equal(__test.parseDownloadCommand("download 11"), null);
+  assert.deepEqual(__test.parseMultiSelection("1, 3"), [1, 3]);
+  assert.deepEqual(__test.parseMultiSelection("10,2"), [10, 2]);
+  assert.deepEqual(__test.parseMultiSelection("1, 1"), []);
+  assert.equal(__test.parseMultiSelection("4"), null);
 });
 
 test("GHS and percentage values use integer pesewas and basis points", () => {
