@@ -37,6 +37,7 @@ const TEMPLATE_VARIABLES = new Set([
 const SUBJECT_ALIASES = new Map([
   ["geo", "geography"],
   ["geog", "geography"],
+  ["geograph", "geography"],
   ["goegraphy", "geography"],
   ["geography", "geography"],
   ["hist", "history"],
@@ -54,7 +55,7 @@ const SUBJECT_TERMS = new Set([
 
 const STOP_WORDS = new Set([
   "a", "and", "any", "for", "in", "of", "or", "past", "paper", "papers",
-  "question", "questions", "the", "to", "with"
+  "course", "question", "questions", "the", "to", "with", "year", "year"
 ]);
 
 export class HttpError extends Error {
@@ -81,8 +82,8 @@ export function normalizeSearch(value) {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\b(?:l|lvl|level|year)\s*(100|200|300|400)\b/g, " $1 ")
-    .replace(/\b(?:sem|semester|s)\s*([12])\b/g, " semester $1 ")
+    .replace(/\b(?:l|lev|lvl|level|year)\s*(100|200|300|400)\b/g, " $1 ")
+    .replace(/\b(?:sem|semester|semster|smester|s)\s*([12])\b/g, " semester $1 ")
     .replace(/\b(first|one)\s+semester\b/g, " semester 1 ")
     .replace(/\b(second|two)\s+semester\b/g, " semester 2 ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -96,17 +97,30 @@ export function parseSearchFilters(value) {
   const normalized = normalizeSearch(value);
   const levelMatch = normalized.match(/\b(100|200|300|400)\b/);
   const semesterMatch = normalized.match(/\bsemester\s+([12])\b/);
+  const yearMatch = normalized.match(/\b(?:19|20)\d{2}\b/);
   const tokens = normalized.split(/\s+/).filter(Boolean);
   const keywords = tokens.filter((token) =>
     !/^(100|200|300|400|1|2)$/.test(token) &&
+    !/^(?:19|20)\d{2}$/.test(token) &&
     token !== "semester" &&
     !STOP_WORDS.has(token)
   );
   return {
     level: levelMatch ? `Level ${levelMatch[1]}` : null,
     semester: semesterMatch ? `Semester ${semesterMatch[1]}` : null,
+    year: yearMatch ? yearMatch[0] : null,
     keywords
   };
+}
+
+export function parseDownloadCommand(value) {
+  const input = String(value || "").trim();
+  if (/^(?:all|download(?:\s+all)?|bulk(?:\s+download)?)$/i.test(input)) return "all";
+  const paperMatch = input.match(/^(?:pdf|download)\s+(\d+)$/i);
+  const position = paperMatch ? Number(paperMatch[1]) : Number(input);
+  return Number.isInteger(position) && position >= 1 && position <= 10
+    ? position
+    : null;
 }
 
 function editDistanceAtMostOne(left, right) {
@@ -143,14 +157,64 @@ function matchesKeyword(keyword, text) {
   );
 }
 
-export function scorePaperMatch(paper, keywords) {
-  if (!keywords.length) return 1;
-  const searchable = normalizeSearch(`${paper.name} ${paper.program || ""} ${paper.path}`);
-  const subjectTerms = keywords.filter((term) => SUBJECT_TERMS.has(term));
-  const otherTerms = keywords.filter((term) => !SUBJECT_TERMS.has(term));
-  if (!otherTerms.every((term) => matchesKeyword(term, searchable))) return 0;
-  if (subjectTerms.length && !subjectTerms.some((term) => matchesKeyword(term, searchable))) return 0;
-  return otherTerms.length + subjectTerms.filter((term) => matchesKeyword(term, searchable)).length;
+export function scorePaperMatch(paper, filters) {
+  const title = normalizeSearch(paper.name);
+  const year = filters.year;
+  const subjectTerms = filters.keywords.filter((term) => SUBJECT_TERMS.has(term));
+  const otherTerms = filters.keywords.filter((term) => !SUBJECT_TERMS.has(term));
+  if (year && !new RegExp(`(?:^|\\s)${year}(?:$|\\s)`).test(title)) return 0;
+
+  const titleHasAllSubjects = subjectTerms.every((term) => matchesKeyword(term, title));
+  if (!titleHasAllSubjects) return 0;
+  if (!otherTerms.every((term) => matchesKeyword(term, title))) return 0;
+  return Math.max(1, subjectTerms.length + otherTerms.length);
+}
+
+function questionPathMetadata(path) {
+  const parts = path.split("/");
+  const levelMatch = parts.find((part) => /^level\s+(100|200|300|400)$/i.test(part));
+  const semesterMatch = parts.find((part) => /^sem(?:ester)?\s*([12])$/i.test(part));
+  const programParts = parts.slice(3, -1).filter((part) => part.toLowerCase() !== "quiz");
+  return {
+    level: levelMatch ? `Level ${levelMatch.match(/\d+/)[0]}` : null,
+    semester: semesterMatch ? `Semester ${semesterMatch.match(/[12]/)[0]}` : null,
+    program: programParts.join(" / ") || null,
+    category: parts.slice(0, -1).some((part) => part.toLowerCase() === "quiz") ? "quiz" : "exam"
+  };
+}
+
+export function requiresLevelSelection(filters) {
+  return filters.keywords.some((term) => SUBJECT_TERMS.has(term)) && !filters.level;
+}
+
+export function requiresSemesterSelection(filters) {
+  return filters.keywords.some((term) => SUBJECT_TERMS.has(term)) && !filters.semester;
+}
+
+function deduplicatePapers(papers) {
+  const seenNames = new Set();
+  return papers.filter((paper) => {
+    const key = String(paper.name || "").trim().toLocaleLowerCase("en");
+    if (seenNames.has(key)) return false;
+    seenNames.add(key);
+    return true;
+  });
+}
+
+export function paginateResults(results, requestedPage, pageSize = 10) {
+  const size = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : 10;
+  const totalPages = Math.ceil(results.length / size);
+  const page = Math.max(1, Math.min(
+    Number.isSafeInteger(requestedPage) ? requestedPage : 1,
+    Math.max(1, totalPages)
+  ));
+  const start = (page - 1) * size;
+  return {
+    page,
+    totalPages,
+    start,
+    results: results.slice(start, start + size)
+  };
 }
 
 function parseGhsToPesewas(value, minimum = 1) {
@@ -172,10 +236,33 @@ function formatGhs(pesewas) {
   return `GH₵${Math.floor(pesewas / 100)}.${String(pesewas % 100).padStart(2, "0")}`;
 }
 
+function addUtcMonths(value, months) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime()) || !Number.isInteger(months) || months < 1) {
+    throw new HttpError(500, "The pass expiry could not be calculated.");
+  }
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date;
+}
+
+function passExpiry(purchasedAt, semester) {
+  return addUtcMonths(purchasedAt, semester === "ALL" ? 12 : 4).toISOString();
+}
+
+function formatExpiryDate(value) {
+  return new Intl.DateTimeFormat("en-GH", {
+    dateStyle: "long",
+    timeZone: "Africa/Accra"
+  }).format(new Date(value));
+}
+
 function summarizePremiumAnalytics(passes, paymentSummary, now = new Date()) {
   const activePasses = passes.filter((pass) => {
-    const today = localDate(now, pass.timezone);
-    return pass.start_date <= today && today <= pass.end_date;
+    return Date.parse(pass.expires_at) >= now.getTime();
   });
   const paidAmountPesewas = Number(paymentSummary?.paid_amount_pesewas || 0);
   if (!Number.isSafeInteger(paidAmountPesewas) || paidAmountPesewas < 0) {
@@ -218,7 +305,7 @@ function localDate(now, timeZone) {
   return `${fields.year}-${fields.month}-${fields.day}`;
 }
 
-export function chooseSemester(semesters, now = new Date()) {
+export function chooseSaleSemester(semesters, now = new Date()) {
   const active = [];
   const upcoming = [];
   for (const semester of semesters) {
@@ -226,21 +313,22 @@ export function chooseSemester(semesters, now = new Date()) {
     if (semester.start_date <= today && today <= semester.end_date) active.push(semester);
     else if (semester.start_date > today) upcoming.push(semester);
   }
-  active.sort((left, right) => left.end_date.localeCompare(right.end_date));
-  upcoming.sort((left, right) => left.start_date.localeCompare(right.start_date));
-  if (active.length > 1) {
-    throw new HttpError(503, "The configured semester calendar has overlapping active semesters.");
-  }
+  active.sort((left, right) =>
+    left.end_date.localeCompare(right.end_date) ||
+    left.start_date.localeCompare(right.start_date) ||
+    left.id.localeCompare(right.id)
+  );
+  upcoming.sort((left, right) =>
+    left.start_date.localeCompare(right.start_date) ||
+    left.end_date.localeCompare(right.end_date) ||
+    left.id.localeCompare(right.id)
+  );
   return active[0] || upcoming[0] || null;
 }
 
 async function saleSemester(db, now = new Date()) {
   const semesters = await all(db, "SELECT * FROM semester_calendar ORDER BY start_date");
-  const selected = chooseSemester(semesters, now);
-  const hasUpcoming = semesters.some((semester) =>
-    semester.start_date > localDate(now, semester.timezone)
-  );
-  return hasUpcoming ? selected : null;
+  return chooseSaleSemester(semesters, now);
 }
 
 function validateDate(value, fieldName) {
@@ -294,6 +382,26 @@ function renderTemplate(template, values) {
   });
 }
 
+function limitInteractiveText(payload) {
+  const interactive = payload?.interactive;
+  if (!interactive) return payload;
+  if (typeof interactive.body?.text === "string") interactive.body.text = interactive.body.text.slice(0, 1024);
+  if (typeof interactive.header?.text === "string") interactive.header.text = interactive.header.text.slice(0, 60);
+  if (typeof interactive.footer?.text === "string") interactive.footer.text = interactive.footer.text.slice(0, 60);
+  if (typeof interactive.action?.button === "string") interactive.action.button = interactive.action.button.slice(0, 20);
+  for (const section of interactive.action?.sections || []) {
+    if (typeof section.title === "string") section.title = section.title.slice(0, 24);
+    for (const row of section.rows || []) {
+      if (typeof row.title === "string") row.title = row.title.slice(0, 24);
+      if (typeof row.description === "string") row.description = row.description.slice(0, 72);
+    }
+  }
+  for (const button of interactive.action?.buttons || []) {
+    if (typeof button.reply?.title === "string") button.reply.title = button.reply.title.slice(0, 20);
+  }
+  return payload;
+}
+
 async function sendWhatsApp(env, to, payload) {
   if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_API_VERSION) {
     throw new HttpError(503, "WhatsApp Cloud API is not configured yet.");
@@ -312,7 +420,7 @@ async function sendWhatsApp(env, to, payload) {
       messaging_product: "whatsapp",
       recipient_type: "individual",
       to,
-      ...payload
+      ...limitInteractiveText(payload)
     })
   });
   if (!response.ok) {
@@ -341,14 +449,14 @@ async function sendLevelMenu(env, to) {
     type: "interactive",
     interactive: {
       type: "list",
-      body: { text: await loadMessage(env.DB, "level_prompt") },
+      body: { text: (await loadMessage(env.DB, "level_prompt")).slice(0, 1024) },
       action: {
-        button: "Choose level",
+        button: "Choose level".slice(0, 20),
         sections: [{
-          title: "Levels",
+          title: "Levels".slice(0, 24),
           rows: [100, 200, 300, 400].map((level) => ({
             id: `level:${level}`,
-            title: `Level ${level}`
+            title: `Level ${level}`.slice(0, 24)
           }))
         }]
       }
@@ -361,17 +469,75 @@ async function sendSemesterMenu(env, to) {
     type: "interactive",
     interactive: {
       type: "list",
-      body: { text: await loadMessage(env.DB, "semester_prompt") },
+      body: { text: (await loadMessage(env.DB, "semester_prompt")).slice(0, 1024) },
       action: {
-        button: "Choose semester",
+        button: "Choose semester".slice(0, 20),
         sections: [{
-          title: "Semesters",
+          title: "Semesters".slice(0, 24),
           rows: [
-            { id: "semester:1", title: "Semester 1" },
-            { id: "semester:2", title: "Semester 2" }
+            { id: "semester:1", title: "Semester 1".slice(0, 24) },
+            { id: "semester:2", title: "Semester 2".slice(0, 24) }
           ]
         }]
       }
+    }
+  });
+}
+
+async function sendPaperSelectionList(env, to, papers, page) {
+  await sendWhatsApp(env, to, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: "Choose one paper to download individually.".slice(0, 1024) },
+      action: {
+        button: "Choose paper".slice(0, 20),
+        sections: [{
+          title: "Papers on this page".slice(0, 24),
+          rows: papers.map((paper, index) => ({
+            id: `paper:${page}:${index + 1}`,
+            title: paper.name.slice(0, 24),
+            description: paper.name.slice(0, 72)
+          }))
+        }]
+      }
+    }
+  });
+}
+
+async function sendSearchActionButtons(env, to, page, totalPages, totalCount, includeBulkDownload) {
+  const buttons = [];
+  if (includeBulkDownload) {
+    buttons.push({
+      type: "reply",
+      reply: { id: `download:all:${page}`, title: "Download all".slice(0, 20) }
+    });
+  }
+  if (page > 1) {
+    buttons.push({
+      type: "reply",
+      reply: { id: `search:page:${page - 1}`, title: "Previous".slice(0, 20) }
+    });
+  }
+  if (page < totalPages) {
+    const first = page * 10 + 1;
+    const last = Math.min(page * 10 + 10, totalCount);
+    buttons.push({
+      type: "reply",
+      reply: { id: `search:page:${page + 1}`, title: `Next ${first}-${last}`.slice(0, 20) }
+    });
+  }
+  if (!buttons.length) return;
+  await sendWhatsApp(env, to, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: {
+        text: (includeBulkDownload
+          ? `Download all papers on this page or browse more (${totalCount} total).`
+          : `Browse more papers (${totalCount} total).`).slice(0, 1024)
+      },
+      action: { buttons }
     }
   });
 }
@@ -395,7 +561,7 @@ async function enforceMessageRateLimit(db, phone, now = Date.now()) {
        window_start = excluded.window_start`
   ).bind(phone, windowStart).run();
   const row = await first(db, "SELECT message_count FROM inbound_rate_limits WHERE phone = ?", phone);
-  if (row?.message_count > 30) {
+  if (row?.message_count > 10) {
     throw new HttpError(429, "Too many messages arrived at once. Please wait a minute and try again.");
   }
 }
@@ -414,35 +580,84 @@ async function saveUserEmail(db, phone, email) {
   ).bind(phone, email.toLowerCase()).run();
 }
 
-async function activePass(db, phone, now = new Date()) {
-  const passes = await all(db,
-    `SELECT p.id, p.semester_id, p.status, s.start_date, s.end_date, s.timezone
-     FROM passes p JOIN semester_calendar s ON s.id = p.semester_id
-     WHERE p.phone = ? AND p.status = 'active'`,
-    phone
-  );
-  return passes.some((pass) => {
-    const today = localDate(now, pass.timezone);
-    return pass.start_date <= today && today <= pass.end_date;
-  });
+async function passLockEnabled(db) {
+  return (await setting(db, "pass_lock_enabled")) !== "0";
 }
 
-async function sendAccessOptions(env, phone, settings) {
-  const price = Number(settings.price_pesewas);
-  if (settings.checkout_enabled === "1" && Number.isSafeInteger(price) && price >= 100) {
-    await sendConfigured(env, phone, "paywall", {
-      price: formatGhs(price),
+function paperPassTarget(paper) {
+  const level = String(paper.level || "").match(/\b(100|200|300|400)\b/);
+  const semester = String(paper.semester || "").match(/\b([12])\b/);
+  if (!level || !semester) return null;
+  return { level: level[1], semester: semester[1] };
+}
+
+async function hasPassForPaper(db, phone, paper, now = new Date()) {
+  if (!(await passLockEnabled(db))) return true;
+  const target = paperPassTarget(paper);
+  if (!target) return false;
+  return Boolean(await first(db,
+    `SELECT 1 FROM passes
+     WHERE wa_id = ? AND level = ? AND (semester = ? OR semester = 'ALL')
+       AND status = 'active' AND expires_at >= ?
+     LIMIT 1`,
+    phone, target.level, target.semester, now.toISOString()
+  ));
+}
+
+async function sendCheckoutOptions(env, phone, paper, state) {
+  const target = paperPassTarget(paper);
+  if (!target) {
+    await sendConfigured(env, phone, "registration_closed", {
+      website_url: "https://scode-pq.thevaltiss.com/"
+    });
+    return;
+  }
+  const settings = await loadSettings(env.DB);
+  const semesterPrice = Number(settings.price_pesewas);
+  const fullLevelPrice = Number(settings.full_level_price_pesewas);
+  if (settings.checkout_enabled !== "1" || !env.PAYSTACK_SECRET_KEY ||
+      !env.PAYMENT_CALLBACK_URL || !Number.isSafeInteger(semesterPrice) || semesterPrice < 100) {
+    await sendConfigured(env, phone, "registration_closed", {
       website_url: settings.website_url || "https://scode-pq.thevaltiss.com/"
     });
     return;
   }
-  await sendConfigured(env, phone, "registration_closed", {
-    website_url: settings.website_url || "https://scode-pq.thevaltiss.com/"
+  state.pendingPurchase = target;
+  await saveUserState(env.DB, phone, state);
+  const buttons = [{
+    type: "reply",
+    reply: {
+      id: `checkout:semester:${target.level}:${target.semester}`.slice(0, 256),
+      title: "Semester pass".slice(0, 20)
+    }
+  }];
+  if (Number.isSafeInteger(fullLevelPrice) && fullLevelPrice >= 100) {
+    buttons.push({
+      type: "reply",
+      reply: {
+        id: `checkout:level:${target.level}`,
+        title: "Full level".slice(0, 20)
+      }
+    });
+  }
+  const priceOptions = Number.isSafeInteger(fullLevelPrice) && fullLevelPrice >= 100
+    ? `semester pass ${formatGhs(semesterPrice)} or full level ${formatGhs(fullLevelPrice)}`
+    : `semester pass ${formatGhs(semesterPrice)}; full-level checkout is not configured yet`;
+  await sendWhatsApp(env, phone, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: {
+        text: `Choose access for Level ${target.level} Semester ${target.semester}: ${priceOptions}.`.slice(0, 1024)
+      },
+      action: { buttons }
+    }
   });
 }
 
 async function searchPapers(db, query) {
   const filters = parseSearchFilters(query);
+  if (!filters.keywords.length && !filters.level && !filters.semester && !filters.year) return [];
   const candidates = await all(db,
     `SELECT path, name, level, semester, program, category, blob_sha, pdf_url, contains_diagram
      FROM papers
@@ -452,17 +667,20 @@ async function searchPapers(db, query) {
      LIMIT 5000`,
     filters.level, filters.level, filters.semester, filters.semester
   );
-  return candidates
-    .map((paper) => ({ paper, score: scorePaperMatch(paper, filters.keywords) }))
+  return deduplicatePapers(candidates
+    .map((paper) => ({ paper, score: scorePaperMatch(paper, filters) }))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => right.score - left.score || left.paper.name.localeCompare(right.paper.name))
-    .map((entry) => entry.paper);
+    .map((entry) => entry.paper));
 }
 
-async function searchAndReply(env, phone, query, state) {
+async function searchAndReply(env, phone, query, state, requestedPage = 1) {
   const matches = await searchPapers(env.DB, query);
-  const visible = matches.slice(0, 10);
+  const page = paginateResults(matches, requestedPage);
+  const visible = page.results;
   state.lastResults = visible.map((paper) => paper.path);
+  state.lastSearchQuery = query;
+  state.lastSearchPage = page.page;
   state.awaitingEmail = false;
   await saveUserState(env.DB, phone, state);
   if (!visible.length) {
@@ -472,18 +690,16 @@ async function searchAndReply(env, phone, query, state) {
     });
     return;
   }
-  const lines = visible.map((paper, index) => `${index + 1}. ${paper.name}`);
-  const hasPass = await activePass(env.DB, phone);
+  const lines = visible.map((paper, index) => `${index + 1}. ${paper.name.slice(0, 120)}`);
+  const pageLabel = page.totalPages > 1 ? `Page ${page.page} of ${page.totalPages}\n` : "";
   await sendConfigured(env, phone, "result_intro", {
     count: matches.length,
     shown_count: visible.length,
-    papers: lines.join("\n"),
-    actions: hasPass
-      ? "Reply ALL to download all shown PDFs, PDF 1 to download one, or TEXT 1 for copyable text. Search again to see other matches."
-      : "Search again to see other matches."
+    papers: `${pageLabel}${lines.join("\n")}`,
+    actions: "Choose a paper to download it individually, or tap Download all for this page."
   });
-  if (hasPass) return;
-  await sendAccessOptions(env, phone, await loadSettings(env.DB));
+  await sendPaperSelectionList(env, phone, visible, page.page);
+  await sendSearchActionButtons(env, phone, page.page, page.totalPages, matches.length, true);
 }
 
 async function findLastResult(env, phone, state, position) {
@@ -492,19 +708,106 @@ async function findLastResult(env, phone, state, position) {
   }
   const path = state.lastResults[position - 1];
   const paper = await first(env.DB,
-    `SELECT path, name, blob_sha, pdf_url, contains_diagram FROM papers WHERE path = ?`,
+    `SELECT path, name, level, semester, blob_sha, pdf_url, contains_diagram FROM papers WHERE path = ?`,
     path
   );
   if (!paper) throw new HttpError(404, "That paper is no longer in the question library. Search again.");
   return paper;
 }
 
+function safePdfFilename(name) {
+  const filename = String(name || "past-question")
+    .split(/[\\/]/)
+    .pop()
+    .replace(/[\u0000-\u001f\u007f"\\]/g, "_")
+    .replace(/[^\x20-\x7e]/g, "_")
+    .trim() || "past-question";
+  return `${filename.replace(/\.pdf$/i, "") || "past-question"}.pdf`;
+}
+
+async function signDownloadToken(env, phone, path, expiresAt) {
+  const secret = metaAppSecret(env);
+  if (!secret) throw new HttpError(503, "WhatsApp download authorization is not configured.");
+  const payload = `scode-pq-download-v1\n${phone}\n${path}\n${expiresAt}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function paperDownloadUrl(env, paper, phone) {
+  if (typeof env.WEBHOOK_URL !== "string" || !env.WEBHOOK_URL.trim()) {
+    throw new HttpError(503, "The Worker public URL is not configured.");
+  }
+  const url = new URL(env.WEBHOOK_URL);
+  if (url.protocol !== "https:") throw new HttpError(503, "The Worker public URL must use HTTPS.");
+  url.pathname = "/download";
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("path", paper.path);
+  if (!(await passLockEnabled(env.DB))) return url.toString();
+  const expiresAt = Math.floor(Date.now() / 1000) + 15 * 60;
+  url.searchParams.set("wa_id", phone);
+  url.searchParams.set("expires", String(expiresAt));
+  url.searchParams.set("signature", await signDownloadToken(env, phone, paper.path, expiresAt));
+  return url.toString();
+}
+
+async function servePaperDownload(url, env) {
+  requireDatabase(env);
+  const path = url.searchParams.get("path") || "";
+  if (!path || path.length > 2000) throw new HttpError(400, "A valid paper path is required.");
+  const paper = await first(env.DB, "SELECT path, name, level, semester FROM papers WHERE path = ?", path);
+  if (!paper) throw new HttpError(404, "The requested paper was not found.");
+  if (await passLockEnabled(env.DB)) {
+    const phone = url.searchParams.get("wa_id") || "";
+    const expiresAt = Number(url.searchParams.get("expires"));
+    const signature = url.searchParams.get("signature") || "";
+    if (!/^\d{8,15}$/.test(phone) || !Number.isSafeInteger(expiresAt) ||
+        expiresAt < Math.floor(Date.now() / 1000) ||
+        expiresAt > Math.floor(Date.now() / 1000) + 15 * 60 + 30 ||
+        !(await verifyHmac(
+          metaAppSecret(env),
+          new TextEncoder().encode(`scode-pq-download-v1\n${phone}\n${path}\n${expiresAt}`),
+          signature,
+          "SHA-256"
+        ))) {
+      throw new HttpError(403, "This download link is invalid or expired.");
+    }
+    if (!(await hasPassForPaper(env.DB, phone, paper))) {
+      throw new HttpError(403, "An active pass is required for this paper.");
+    }
+  }
+
+  const source = getGithubSettings(env);
+  if (!paper.path.startsWith(`${source.root}/`)) {
+    throw new HttpError(404, "The requested paper was not found.");
+  }
+  const upstreamUrl = rawGithubUrl(source.owner, source.repository, source.branch, paper.path);
+  const upstreamResponse = await fetch(upstreamUrl);
+  if (!upstreamResponse.ok) {
+    console.error("PDF source request failed:", upstreamResponse.status, paper.path);
+    throw new HttpError(502, "The question PDF could not be downloaded.");
+  }
+
+  const headers = new Headers();
+  headers.set("Content-Type", "application/pdf");
+  headers.set("Content-Disposition", `attachment; filename="${safePdfFilename(paper.name)}"`);
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(upstreamResponse.body, { status: 200, headers });
+}
+
 async function sendPaperPdf(env, phone, paper) {
   await sendWhatsApp(env, phone, {
     type: "document",
     document: {
-      link: paper.pdf_url,
-      filename: paper.name.toLowerCase().endsWith(".pdf") ? paper.name : `${paper.name}.pdf`,
+      link: await paperDownloadUrl(env, paper, phone),
+      filename: safePdfFilename(paper.name),
       caption: paper.name.slice(0, 900)
     }
   });
@@ -552,10 +855,6 @@ async function sendPaperText(env, phone, paper) {
 }
 
 async function downloadPapers(env, phone, state, positions) {
-  if (!(await activePass(env.DB, phone))) {
-    await sendAccessOptions(env, phone, await loadSettings(env.DB));
-    return;
-  }
   if (!state.lastResults || !state.lastResults.length) {
     await sendConfigured(env, phone, "help");
     return;
@@ -563,25 +862,62 @@ async function downloadPapers(env, phone, state, positions) {
   const selectedPositions = positions === "all"
     ? state.lastResults.map((_, index) => index + 1)
     : positions;
-  const failures = [];
-  let sentCount = 0;
-  for (const position of selectedPositions) {
-    const paper = await findLastResult(env, phone, state, position);
-    try {
-      await sendPaperPdf(env, phone, paper);
-      sentCount += 1;
-    } catch (error) {
-      console.error("PDF delivery failed:", paper.path, error.message);
-      failures.push(paper.name);
+  if (selectedPositions.length > 10) {
+    throw new HttpError(400, "Choose no more than 10 PDFs at a time.");
+  }
+  const isBulk = positions === "all";
+  const lockId = isBulk ? crypto.randomUUID() : null;
+  if (isBulk) {
+    const now = Date.now();
+    const claimed = await env.DB.prepare(
+      `INSERT INTO download_locks (wa_id, lock_id, expires_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(wa_id) DO UPDATE SET lock_id = excluded.lock_id, expires_at = excluded.expires_at
+       WHERE download_locks.expires_at <= ?`
+    ).bind(phone, lockId, now + 5 * 60 * 1000, now).run();
+    if (claimed.meta?.changes !== 1) {
+      await sendText(env, phone, "A PDF batch is already being sent. Please wait for it to finish.");
+      return;
     }
   }
-  const summary = renderTemplate(await loadMessage(env.DB, "bulk_sent"), {
-    sent_count: sentCount,
-    total_count: selectedPositions.length
-  });
-  await sendText(env, phone, failures.length
-    ? `${summary}\nCould not send: ${failures.join(", ")}. Download them here: ${(await loadSettings(env.DB)).website_url || "https://scode-pq.thevaltiss.com/"}`
-    : summary);
+  const failures = [];
+  const blocked = [];
+  let sentCount = 0;
+  try {
+    for (const position of selectedPositions) {
+      const paper = await findLastResult(env, phone, state, position);
+      if (!(await hasPassForPaper(env.DB, phone, paper))) {
+        blocked.push(paper);
+        continue;
+      }
+      try {
+        await sendPaperPdf(env, phone, paper);
+        sentCount += 1;
+      } catch (error) {
+        console.error("PDF delivery failed:", paper.path, error.message);
+        failures.push(paper.name);
+      }
+    }
+    if (sentCount) await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (sentCount || failures.length) {
+      const summary = renderTemplate(await loadMessage(env.DB, "bulk_sent"), {
+        sent_count: sentCount,
+        total_count: selectedPositions.length
+      });
+      await sendText(env, phone, failures.length
+        ? `${summary}\nCould not send: ${failures.join(", ")}.`
+        : summary);
+    }
+    if (blocked.length) {
+      await sendCheckoutOptions(env, phone, blocked[0], state);
+    }
+  } finally {
+    if (isBulk) {
+      await env.DB.prepare(
+        "DELETE FROM download_locks WHERE wa_id = ? AND lock_id = ?"
+      ).bind(phone, lockId).run();
+    }
+  }
 }
 
 async function sendRenewalTemplate(env, phone, semester) {
@@ -601,7 +937,7 @@ async function sendRenewalTemplate(env, phone, semester) {
   });
 }
 
-async function startCheckout(env, phone, state) {
+async function startCheckout(env, phone, state, target) {
   const settings = await loadSettings(env.DB);
   if (settings.checkout_enabled !== "1") {
     await sendConfigured(env, phone, "registration_closed", {
@@ -609,32 +945,36 @@ async function startCheckout(env, phone, state) {
     });
     return;
   }
-  const price = Number(settings.price_pesewas);
-  if (!Number.isSafeInteger(price) || price < 100) {
-    throw new HttpError(503, "The Super Admin has not configured a valid pass price.");
+  const level = String(target?.level || "");
+  const semester = String(target?.semester || "");
+  if (!["100", "200", "300", "400"].includes(level) ||
+      !["1", "2", "ALL"].includes(semester)) {
+    await sendConfigured(env, phone, "help");
+    return;
   }
-  const semester = await saleSemester(env.DB);
-  if (!semester) {
+  const price = Number(semester === "ALL"
+    ? settings.full_level_price_pesewas
+    : settings.price_pesewas);
+  if (!Number.isSafeInteger(price) || price < 100) {
     await sendConfigured(env, phone, "registration_closed", {
       website_url: settings.website_url || "https://scode-pq.thevaltiss.com/"
     });
     return;
   }
   const existingPass = await first(env.DB,
-    `SELECT p.status, s.label, s.start_date, s.end_date, s.timezone
-     FROM passes p JOIN semester_calendar s ON s.id = p.semester_id
-     WHERE p.phone = ? AND p.semester_id = ? AND p.status = 'active'`,
-    phone, semester.id
+    `SELECT expires_at FROM passes
+     WHERE wa_id = ? AND level = ?
+       AND (semester = ? OR semester = 'ALL')
+       AND status = 'active' AND expires_at >= ?
+     ORDER BY expires_at DESC LIMIT 1`,
+    phone, level, semester, new Date().toISOString()
   );
   if (existingPass) {
-    const today = localDate(new Date(), existingPass.timezone);
-    if (existingPass.start_date <= today && today <= existingPass.end_date) {
-      await sendConfigured(env, phone, "pass_already_active", {
-        semester: existingPass.label,
-        expiry_date: existingPass.end_date
-      });
-      return;
-    }
+    await sendConfigured(env, phone, "pass_already_active", {
+      semester: semester === "ALL" ? `Full Level ${level}` : `Level ${level} Semester ${semester}`,
+      expiry_date: formatExpiryDate(existingPass.expires_at)
+    });
+    return;
   }
   const user = await first(env.DB, "SELECT email FROM users WHERE phone = ?", phone);
   const email = user && user.email;
@@ -659,17 +999,20 @@ async function startCheckout(env, phone, state) {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO payments
-       (reference, phone, email, amount_pesewas, currency, semester_id, status, promo_codes_json, expires_at)
-       VALUES (?, ?, ?, ?, 'GHS', ?, ?, ?, ?)`
+       (reference, phone, email, amount_pesewas, currency, level, semester, status,
+        promo_codes_json, expires_at, paid_at)
+       VALUES (?, ?, ?, ?, 'GHS', ?, ?, ?, ?, ?, ?)`
     ).bind(
       reference,
       phone,
       emailForPayment,
       promotion.amount,
-      semester.id,
+      level,
+      semester,
       promotion.amount === 0 ? "paid" : "pending",
       JSON.stringify(promotion.codes),
-      expiresAt
+      expiresAt,
+      promotion.amount === 0 ? now.toISOString() : null
     ),
     ...reservationStatements
   ]);
@@ -695,7 +1038,7 @@ async function startCheckout(env, phone, state) {
         currency: "GHS",
         reference,
         callback_url: env.PAYMENT_CALLBACK_URL,
-        metadata: { whatsapp_phone: phone, semester_id: semester.id }
+        metadata: { wa_id: phone, level, semester }
       })
     });
     paystackData = await paystackResponse.json();
@@ -723,6 +1066,7 @@ async function startCheckout(env, phone, state) {
 }
 
 async function handleUserMessage(env, message) {
+  if (!message || !["text", "interactive"].includes(message.type)) return;
   const phone = normalizePhone(message.from);
   await enforceMessageRateLimit(env.DB, phone);
   const state = await getUserState(env.DB, phone);
@@ -731,9 +1075,10 @@ async function handleUserMessage(env, message) {
     await sendConfigured(env, phone, "bot_locked");
     return;
   }
-  const text = typeof message.text?.body === "string" ? message.text.body.trim() : "";
-  const interactiveId = message.interactive?.list_reply?.id ||
-    message.interactive?.button_reply?.id || "";
+  const text = typeof message.text?.body === "string" ? message.text.body.trim().slice(0, 120) : "";
+  const interactiveId = String(
+    message.interactive?.list_reply?.id || message.interactive?.button_reply?.id || ""
+  ).slice(0, 120);
   const input = interactiveId || text;
   if (!input) {
     await sendConfigured(env, phone, "help");
@@ -741,22 +1086,84 @@ async function handleUserMessage(env, message) {
   }
   const lowered = input.toLowerCase().trim();
   if (/^(hi|hello|hey|start|menu|welcome)\b/.test(lowered)) {
+    delete state.pendingSearch;
+    delete state.selectedLevel;
+    state.lastResults = [];
+    delete state.lastSearchQuery;
+    delete state.lastSearchPage;
+    await saveUserState(env.DB, phone, state);
     await sendConfigured(env, phone, "welcome");
     await sendLevelMenu(env, phone);
     return;
   }
   if (/^level:(100|200|300|400)$/.test(lowered)) {
     state.selectedLevel = `Level ${lowered.split(":")[1]}`;
+    if (state.pendingSearch) {
+      const query = `${state.pendingSearch} ${state.selectedLevel}`;
+      if (requiresSemesterSelection(parseSearchFilters(query))) {
+        state.pendingSearch = query;
+        await saveUserState(env.DB, phone, state);
+        await sendSemesterMenu(env, phone);
+        return;
+      }
+      delete state.pendingSearch;
+      await searchAndReply(env, phone, query, state);
+      return;
+    }
     await saveUserState(env.DB, phone, state);
     await sendSemesterMenu(env, phone);
     return;
   }
   if (/^semester:[12]$/.test(lowered)) {
+    if (state.pendingSearch) {
+      const query = `${state.pendingSearch} semester ${lowered.split(":")[1]}`;
+      delete state.pendingSearch;
+      await searchAndReply(env, phone, query, state);
+      return;
+    }
     if (!state.selectedLevel) {
       await sendLevelMenu(env, phone);
       return;
     }
     await searchAndReply(env, phone, `${state.selectedLevel} semester ${lowered.split(":")[1]}`, state);
+    return;
+  }
+  const pageMatch = lowered.match(/^search:page:(\d+)$/);
+  if (interactiveId && pageMatch && state.lastSearchQuery) {
+    await searchAndReply(env, phone, state.lastSearchQuery, state, Number(pageMatch[1]));
+    return;
+  }
+  const paperButtonMatch = lowered.match(/^paper:(?:(\d+):)?(\d+)$/);
+  if (interactiveId && paperButtonMatch) {
+    const buttonPage = paperButtonMatch[1] ? Number(paperButtonMatch[1]) : state.lastSearchPage;
+    if (state.lastSearchQuery && buttonPage !== state.lastSearchPage) {
+      await searchAndReply(env, phone, state.lastSearchQuery, state, state.lastSearchPage);
+      return;
+    }
+    await downloadPapers(env, phone, state, [Number(paperButtonMatch[2])]);
+    return;
+  }
+  const bulkButtonMatch = lowered.match(/^download:all(?::(\d+))?$/);
+  if (interactiveId && bulkButtonMatch) {
+    const buttonPage = bulkButtonMatch[1] ? Number(bulkButtonMatch[1]) : state.lastSearchPage;
+    if (state.lastSearchQuery && buttonPage !== state.lastSearchPage) {
+      await searchAndReply(env, phone, state.lastSearchQuery, state, state.lastSearchPage);
+      return;
+    }
+    await downloadPapers(env, phone, state, "all");
+    return;
+  }
+  const checkoutMatch = lowered.match(/^checkout:(semester|level):(100|200|300|400)(?::([12]))?$/);
+  if (interactiveId && checkoutMatch) {
+    const target = {
+      level: checkoutMatch[2],
+      semester: checkoutMatch[1] === "level" ? "ALL" : checkoutMatch[3]
+    };
+    if (!target.semester) {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    await startCheckout(env, phone, state, target);
     return;
   }
   if (state.awaitingEmail) {
@@ -768,7 +1175,7 @@ async function handleUserMessage(env, message) {
     await saveUserEmail(env.DB, phone, emailInput);
     state.awaitingEmail = false;
     await saveUserState(env.DB, phone, state);
-    await startCheckout(env, phone, state);
+    await startCheckout(env, phone, state, state.pendingPurchase);
     return;
   }
   const promoMatch = input.match(/^promo(?:\s+(.+))?$/i);
@@ -779,7 +1186,9 @@ async function handleUserMessage(env, message) {
       return;
     }
     try {
-      const currentPrice = Number(settings.price_pesewas);
+      const currentPrice = Number(state.pendingPurchase?.semester === "ALL"
+        ? settings.full_level_price_pesewas
+        : settings.price_pesewas);
       await calculatePromotions(
         env.DB,
         codes,
@@ -797,15 +1206,24 @@ async function handleUserMessage(env, message) {
     return;
   }
   if (/^(pay|buy|unlock)$/i.test(input)) {
-    await startCheckout(env, phone, state);
+    let target = state.pendingPurchase;
+    if (!target && state.lastResults?.length) {
+      const firstPaper = await findLastResult(env, phone, state, 1);
+      target = paperPassTarget(firstPaper);
+    }
+    if (!target) {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    await startCheckout(env, phone, state, target);
     return;
   }
   const recoveryMatch = input.match(/^recover\s+([A-Za-z0-9_-]{6,100})$/i);
   if (recoveryMatch) {
     const payment = await first(env.DB,
-      `SELECT p.status, s.end_date
-       FROM payments p JOIN semester_calendar s ON s.id = p.semester_id
-       WHERE p.reference = ? AND p.phone = ?`,
+      `SELECT status, pass_expires_at
+       FROM payments
+       WHERE reference = ? AND phone = ?`,
       recoveryMatch[1], phone
     );
     if (!payment) {
@@ -821,34 +1239,47 @@ async function handleUserMessage(env, message) {
         await sendConfigured(env, phone, "payment_failed");
       }
     } else if (payment.status === "paid") {
-      await sendConfigured(env, phone, "payment_recovered", { expiry_date: payment.end_date });
+      await sendConfigured(env, phone, "payment_recovered", {
+        expiry_date: formatExpiryDate(payment.pass_expires_at)
+      });
     } else {
       await sendConfigured(env, phone, "payment_failed");
     }
     return;
   }
-  if (/^all$/i.test(input)) {
-    await downloadPapers(env, phone, state, "all");
-    return;
-  }
-  const pdfMatch = input.match(/^(?:pdf|download)\s+(\d+)$/i);
-  if (pdfMatch) {
-    await downloadPapers(env, phone, state, [Number(pdfMatch[1])]);
+  const downloadCommand = parseDownloadCommand(input);
+  if (downloadCommand !== null) {
+    await downloadPapers(
+      env,
+      phone,
+      state,
+      downloadCommand === "all" ? "all" : [downloadCommand]
+    );
     return;
   }
   const textMatch = input.match(/^(?:text|copyable\s+text|get\s+copyable\s+text)\s+(\d+)$/i);
   if (textMatch) {
-    if (!(await activePass(env.DB, phone))) {
-      await sendAccessOptions(env, phone, settings);
+    const paper = await findLastResult(env, phone, state, Number(textMatch[1]));
+    if (!(await hasPassForPaper(env.DB, phone, paper))) {
+      await sendCheckoutOptions(env, phone, paper, state);
       return;
     }
-    const paper = await findLastResult(env, phone, state, Number(textMatch[1]));
     await sendPaperText(env, phone, paper);
     return;
   }
   const filters = parseSearchFilters(input);
-  if (!filters.keywords.length && !filters.level && !filters.semester) {
+  if (!filters.keywords.length && !filters.level && !filters.semester && !filters.year) {
     await sendConfigured(env, phone, "help");
+    return;
+  }
+  if (requiresLevelSelection(filters) || requiresSemesterSelection(filters)) {
+    state.pendingSearch = input;
+    state.lastResults = [];
+    delete state.lastSearchQuery;
+    delete state.lastSearchPage;
+    await saveUserState(env.DB, phone, state);
+    if (requiresLevelSelection(filters)) await sendLevelMenu(env, phone);
+    else await sendSemesterMenu(env, phone);
     return;
   }
   await searchAndReply(env, phone, input, state);
@@ -858,51 +1289,47 @@ async function claimInboundMessage(db, messageId) {
   const inserted = await db.prepare(
     "INSERT INTO processed_messages (message_id, status) VALUES (?, 'processing') ON CONFLICT(message_id) DO NOTHING"
   ).bind(messageId).run();
-  if (inserted.meta?.changes === 1) return true;
-  const retried = await db.prepare(
-      "UPDATE processed_messages SET status = 'processing', updated_at = CURRENT_TIMESTAMP WHERE message_id = ? AND status = 'failed'"
-  ).bind(messageId).run();
-  return retried.meta?.changes === 1;
+  return inserted.meta?.changes === 1;
 }
 
 async function processWhatsAppWebhook(env, payload) {
   const messages = [];
-  for (const entry of payload.entry || []) {
-    for (const change of entry.changes || []) {
-      for (const message of change.value?.messages || []) messages.push(message);
+  for (const entry of Array.isArray(payload?.entry) ? payload.entry : []) {
+    for (const change of Array.isArray(entry?.changes) ? entry.changes : []) {
+      if (Array.isArray(change?.value?.messages)) messages.push(...change.value.messages);
     }
   }
-    for (const message of messages) {
-      if (!message.id || !(await claimInboundMessage(env.DB, message.id))) continue;
-      try {
-        await handleUserMessage(env, message);
-        await env.DB.prepare(
-          "UPDATE processed_messages SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE message_id = ?"
-        ).bind(message.id).run();
-      } catch (error) {
-        if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
-          try {
-            await sendConfigured(env, normalizePhone(message.from), "general_error");
-            await env.DB.prepare(
-              "UPDATE processed_messages SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE message_id = ?"
-            ).bind(message.id).run();
-          } catch (deliveryError) {
-            await env.DB.prepare(
-              "UPDATE processed_messages SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE message_id = ?"
-            ).bind(message.id).run();
-            throw deliveryError;
-          }
-          continue;
+  for (const message of messages) {
+    if (!message.id || !(await claimInboundMessage(env.DB, message.id))) continue;
+    try {
+      await handleUserMessage(env, message);
+      await env.DB.prepare(
+        "UPDATE processed_messages SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE message_id = ?"
+      ).bind(message.id).run();
+    } catch (error) {
+      console.error("WhatsApp message processing failed:", message.id, error);
+      if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
+        try {
+          await sendConfigured(env, normalizePhone(message.from), "general_error");
+          await env.DB.prepare(
+            "UPDATE processed_messages SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE message_id = ?"
+          ).bind(message.id).run();
+        } catch (deliveryError) {
+          console.error("WhatsApp error reply failed:", message.id, deliveryError);
+          await env.DB.prepare(
+            "UPDATE processed_messages SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE message_id = ?"
+          ).bind(message.id).run();
         }
+      } else {
         await env.DB.prepare(
           "UPDATE processed_messages SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE message_id = ?"
         ).bind(message.id).run();
-        throw error;
       }
     }
   }
+}
 
-  async function calculatePromotions(db, codes, phone, originalAmount, combinationsEnabled) {
+async function calculatePromotions(db, codes, phone, originalAmount, combinationsEnabled) {
     if (!Array.isArray(codes) || codes.length > 5) {
       throw new HttpError(400, "Use no more than five promo codes per purchase.");
     }
@@ -957,21 +1384,49 @@ async function processWhatsAppWebhook(env, payload) {
 
   async function completePaidPayment(env, reference) {
     const payment = await first(env.DB,
-      "SELECT reference, phone, semester_id, status FROM payments WHERE reference = ?",
+      `SELECT reference, phone, amount_pesewas, semester_id, level, semester, status, paid_at, created_at,
+              pass_expires_at
+       FROM payments WHERE reference = ?`,
       reference
     );
     if (!payment) throw new HttpError(404, "The payment reference was not found.");
     if (payment.status !== "paid") {
       throw new HttpError(409, "The payment has not been verified.");
     }
+    const legacyPayment = !["100", "200", "300", "400"].includes(payment.level) ||
+      !["1", "2", "ALL"].includes(payment.semester);
+    let expiresAt = payment.pass_expires_at;
+    if (legacyPayment && !expiresAt) {
+      const calendar = await first(env.DB,
+        "SELECT end_date FROM semester_calendar WHERE id = ?",
+        payment.semester_id
+      );
+      expiresAt = calendar?.end_date
+        ? `${calendar.end_date}T23:59:59.999Z`
+        : passExpiry(payment.paid_at || payment.created_at, "1");
+    } else if (!expiresAt) {
+      expiresAt = passExpiry(payment.paid_at || payment.created_at, payment.semester);
+    }
+    const source = Number(payment.amount_pesewas) === 0 ? "promo" : "paystack";
+    const passStatements = legacyPayment
+      ? ["100", "200", "300", "400"].map((level) => env.DB.prepare(
+        `INSERT OR IGNORE INTO passes
+         (id, wa_id, level, semester, semester_id, expires_at, source, payment_reference)
+         VALUES (?, ?, ?, 'ALL', ?, ?, ?, ?)`
+      ).bind(crypto.randomUUID(), payment.phone, level, payment.semester_id, expiresAt, source, reference))
+      : [env.DB.prepare(
+        `INSERT OR IGNORE INTO passes
+         (id, wa_id, level, semester, expires_at, source, payment_reference)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        crypto.randomUUID(), payment.phone, payment.level, payment.semester, expiresAt, source, reference
+      )];
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT OR IGNORE INTO passes (id, phone, semester_id, source, payment_reference)
-         SELECT ?, phone, semester_id,
-                CASE WHEN amount_pesewas = 0 THEN 'promo' ELSE 'paystack' END,
-                reference
-         FROM payments WHERE reference = ? AND status = 'paid'`
-      ).bind(crypto.randomUUID(), reference),
+        `UPDATE payments SET pass_expires_at = COALESCE(pass_expires_at, ?)
+         WHERE reference = ? AND status = 'paid'`
+      ).bind(expiresAt, reference),
+      ...passStatements,
       env.DB.prepare(
         `INSERT OR IGNORE INTO promo_redemptions (reference, code, phone)
          SELECT r.reference, r.code, p.phone
@@ -994,25 +1449,17 @@ async function processWhatsAppWebhook(env, payload) {
     if (!claim.meta || claim.meta.changes !== 1) return;
     try {
       const payment = await first(env.DB,
-        `SELECT p.phone, s.label, s.start_date, s.end_date, s.timezone
-         FROM payments p JOIN semester_calendar s ON s.id = p.semester_id
-         WHERE p.reference = ?`,
+        `SELECT phone, level, semester, pass_expires_at
+         FROM payments WHERE reference = ?`,
         reference
       );
-      if (!payment) throw new HttpError(500, "The paid payment has no semester record.");
-      const today = localDate(new Date(), payment.timezone);
-      if (payment.start_date > today) {
-        await sendConfigured(env, payment.phone, "pass_scheduled", {
-          semester: payment.label,
-          start_date: payment.start_date,
-          expiry_date: payment.end_date
-        });
-      } else {
-        await sendConfigured(env, payment.phone, "payment_success", {
-          semester: payment.label,
-          expiry_date: payment.end_date
-        });
-      }
+      if (!payment?.pass_expires_at) throw new HttpError(500, "The paid payment has no pass expiry.");
+      await sendConfigured(env, payment.phone, "payment_success", {
+        semester: payment.semester === "ALL"
+          ? `Full Level ${payment.level}`
+          : `Level ${payment.level} Semester ${payment.semester}`,
+        expiry_date: formatExpiryDate(payment.pass_expires_at)
+      });
       await env.DB.prepare(
         "UPDATE payments SET notification_status = 'sent', updated_at = CURRENT_TIMESTAMP WHERE reference = ?"
       ).bind(reference).run();
@@ -1072,10 +1519,18 @@ async function processWhatsAppWebhook(env, payload) {
     }
     if (payment.status !== "pending") return false;
     const transaction = await verifyPaystackTransaction(env, reference);
+    const transactionMetadata = transaction.metadata || {};
+    const metadataMatches = payment.level && payment.semester
+      ? String(transactionMetadata.wa_id || "") === payment.phone &&
+        String(transactionMetadata.level || "") === payment.level &&
+        String(transactionMetadata.semester || "") === payment.semester
+      : String(transactionMetadata.whatsapp_phone || transactionMetadata.wa_id || "") === payment.phone &&
+        String(transactionMetadata.semester_id || "") === String(payment.semester_id || "");
     const matches = transaction.reference === payment.reference &&
       transaction.status === "success" &&
       transaction.amount === payment.amount_pesewas &&
       transaction.currency === "GHS" &&
+      metadataMatches &&
       (!payment.email || String(transaction.customer?.email || "").toLowerCase() === payment.email.toLowerCase());
     if (!matches) {
       console.error("Paystack transaction did not match the pending payment:", reference);
@@ -1083,7 +1538,8 @@ async function processWhatsAppWebhook(env, payload) {
       throw new HttpError(409, "The Paystack transaction did not match the expected payment.");
     }
     await env.DB.prepare(
-      `UPDATE payments SET status = 'paid', updated_at = CURRENT_TIMESTAMP
+      `UPDATE payments SET status = 'paid', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP),
+         updated_at = CURRENT_TIMESTAMP
        WHERE reference = ? AND status = 'pending'`
     ).bind(reference).run();
     await completePaidPayment(env, reference);
@@ -1213,13 +1669,8 @@ async function processWhatsAppWebhook(env, payload) {
     if (!entries.length) throw new HttpError(404, "No PDF papers were found in the configured question-library folder.");
     const statements = entries.map((entry) => {
       const path = entry.path;
-      const parts = path.split("/");
-      const fileName = parts[parts.length - 1];
-      const level = parts.find((part) => /^Level\s+\d+$/i.test(part)) || null;
-      const semester = parts.find((part) => /^Semester\s+[12]$/i.test(part)) || null;
-      const isQuiz = parts.slice(0, -1).some((part) => part.toLowerCase() === "quiz");
-      const programParts = parts.slice(3, -1).filter((part) => part.toLowerCase() !== "quiz");
-      const program = programParts.join(" / ") || null;
+      const fileName = path.split("/").pop();
+      const { level, semester, program, category } = questionPathMetadata(path);
       return env.DB.prepare(
         `INSERT INTO papers
          (path, name, level, semester, program, category, blob_sha, pdf_url, index_version)
@@ -1240,7 +1691,7 @@ async function processWhatsAppWebhook(env, payload) {
         level,
         semester,
         program,
-        isQuiz ? "quiz" : "exam",
+        category,
         entry.sha,
         rawGithubUrl(source.owner, source.repository, source.branch, path),
         tree.sha
@@ -1282,19 +1733,18 @@ async function processWhatsAppWebhook(env, payload) {
       all(env.DB, "SELECT * FROM promo_codes ORDER BY code"),
       first(env.DB, "SELECT COUNT(*) AS count FROM papers"),
       all(env.DB,
-        `SELECT p.phone, p.source, p.created_at, s.label, s.start_date, s.end_date, s.timezone,
+        `SELECT p.wa_id AS phone, p.expires_at, p.level, p.semester, p.source, p.created_at,
                 COALESCE(payment_totals.paid_amount_pesewas, 0) AS paid_amount_pesewas,
                 COALESCE(payment_totals.paid_payments, 0) AS paid_payments
          FROM passes p
-         JOIN semester_calendar s ON s.id = p.semester_id
          LEFT JOIN (
            SELECT phone, SUM(amount_pesewas) AS paid_amount_pesewas, COUNT(*) AS paid_payments
            FROM payments
            WHERE status = 'paid' AND amount_pesewas > 0
            GROUP BY phone
-         ) payment_totals ON payment_totals.phone = p.phone
+         ) payment_totals ON payment_totals.phone = p.wa_id
          WHERE p.status = 'active'
-         ORDER BY p.created_at DESC`
+         ORDER BY p.created_at DESC`,
       ),
       first(env.DB,
         `SELECT COUNT(*) AS paid_payments, COUNT(DISTINCT phone) AS paying_users,
@@ -1305,15 +1755,22 @@ async function processWhatsAppWebhook(env, payload) {
     ]);
     const premium = summarizePremiumAnalytics(premiumPassRows, paymentSummary);
     const price = settings.price_pesewas ? Number(settings.price_pesewas) : null;
+    const fullLevelPrice = settings.full_level_price_pesewas
+      ? Number(settings.full_level_price_pesewas)
+      : null;
     const calendarReady = Boolean(await saleSemester(env.DB));
     return {
       settings: {
         botEnabled: settings.bot_enabled !== "0",
         checkoutEnabled: settings.checkout_enabled === "1",
+        passLockEnabled: settings.pass_lock_enabled !== "0",
         allowPromoCombinations: settings.allow_promo_combinations === "1",
         aiSolverEnabled: settings.ai_solver_enabled === "1",
         calendarReady,
         priceGhs: Number.isSafeInteger(price) ? `${Math.floor(price / 100)}.${String(price % 100).padStart(2, "0")}` : "",
+        fullLevelPriceGhs: Number.isSafeInteger(fullLevelPrice) && fullLevelPrice >= 100
+          ? `${Math.floor(fullLevelPrice / 100)}.${String(fullLevelPrice % 100).padStart(2, "0")}`
+          : "",
         timezone: settings.timezone || "Africa/Accra",
         websiteUrl: settings.website_url || "",
         indexVersion: settings.question_index_version || "",
@@ -1345,6 +1802,7 @@ async function processWhatsAppWebhook(env, payload) {
       ),
       paystackReady: Boolean(env.PAYSTACK_SECRET_KEY && env.PAYMENT_CALLBACK_URL),
       priceReady: Number.isSafeInteger(price) && price >= 100,
+      fullLevelPriceReady: Number.isSafeInteger(fullLevelPrice) && fullLevelPrice >= 100,
       renewalTemplateReady: Boolean(
         env.WHATSAPP_RENEWAL_TEMPLATE_NAME && env.WHATSAPP_RENEWAL_TEMPLATE_LANGUAGE
       )
@@ -1356,6 +1814,9 @@ async function processWhatsAppWebhook(env, payload) {
     const current = await loadSettings(env.DB);
     const entries = [];
     if ("botEnabled" in body) entries.push(["bot_enabled", boolField(body.botEnabled, "Bot status")]);
+    if ("passLockEnabled" in body) {
+      entries.push(["pass_lock_enabled", boolField(body.passLockEnabled, "Pass lock")]);
+    }
     if ("checkoutEnabled" in body) {
       const enabled = boolField(body.checkoutEnabled, "Checkout status");
       if (enabled === "1") {
@@ -1365,9 +1826,6 @@ async function processWhatsAppWebhook(env, payload) {
         }
         if (!env.PAYSTACK_SECRET_KEY || !env.PAYMENT_CALLBACK_URL) {
           throw new HttpError(400, "Configure Paystack and the public payment callback URL before enabling checkout.");
-        }
-        if (!(await saleSemester(env.DB))) {
-          throw new HttpError(400, "Add an active or upcoming semester before enabling checkout.");
         }
       }
       entries.push(["checkout_enabled", enabled]);
@@ -1383,6 +1841,16 @@ async function processWhatsAppWebhook(env, payload) {
         }
         await env.DB.prepare("DELETE FROM settings WHERE key = 'price_pesewas'").run();
       } else entries.push(["price_pesewas", String(price)]);
+    }
+    if ("fullLevelPriceGhs" in body) {
+      const price = String(body.fullLevelPriceGhs).trim() === ""
+        ? null
+        : parseGhsToPesewas(body.fullLevelPriceGhs, 100);
+      if (price === null) {
+        await env.DB.prepare("DELETE FROM settings WHERE key = 'full_level_price_pesewas'").run();
+      } else {
+        entries.push(["full_level_price_pesewas", String(price)]);
+      }
     }
     if ("timezone" in body) entries.push(["timezone", validateTimeZone(body.timezone)]);
     if ("websiteUrl" in body) {
@@ -1446,12 +1914,6 @@ async function processWhatsAppWebhook(env, payload) {
     const endDate = validateDate(body.endDate, "End date");
     if (startDate > endDate) throw new HttpError(400, "The semester end date must be on or after its start date.");
     const timeZone = validateTimeZone(body.timezone);
-    const overlaps = await first(env.DB,
-      `SELECT id, label FROM semester_calendar
-       WHERE id <> ? AND start_date <= ? AND end_date >= ? LIMIT 1`,
-      id, endDate, startDate
-    );
-    if (overlaps) throw new HttpError(409, `This date range overlaps ${overlaps.label}.`);
     await env.DB.prepare(
       `INSERT INTO semester_calendar (id, label, start_date, end_date, timezone, updated_at)
        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -1562,13 +2024,14 @@ async function processWhatsAppWebhook(env, payload) {
     const [user, passes, payments] = await Promise.all([
       first(env.DB, "SELECT phone, email, created_at FROM users WHERE phone = ?", phone),
       all(env.DB,
-        `SELECT p.id, p.status, p.source, p.created_at, p.reason, s.label, s.start_date, s.end_date
-         FROM passes p JOIN semester_calendar s ON s.id = p.semester_id
-         WHERE p.phone = ? ORDER BY p.created_at DESC LIMIT 25`,
+        `SELECT id, status, source, created_at, reason, level, semester, expires_at
+         FROM passes
+         WHERE wa_id = ? ORDER BY created_at DESC LIMIT 25`,
         phone
       ),
       all(env.DB,
-        `SELECT reference, amount_pesewas, currency, status, created_at, notification_status
+        `SELECT reference, amount_pesewas, currency, status, level, semester,
+                pass_expires_at, created_at, notification_status
          FROM payments WHERE phone = ? ORDER BY created_at DESC LIMIT 25`,
         phone
       )
@@ -1578,30 +2041,44 @@ async function processWhatsAppWebhook(env, payload) {
 
   async function grantPass(env, body) {
     const phone = normalizePhone(body.phone);
-    const semesterId = typeof body.semesterId === "string" ? body.semesterId : "";
-    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
-    if (reason.length < 3 || reason.length > 500) throw new HttpError(400, "Give a reason for the access override (3–500 characters).");
-    const semester = await first(env.DB, "SELECT id FROM semester_calendar WHERE id = ?", semesterId);
-    if (!semester) throw new HttpError(400, "Choose a semester from the calendar.");
-    const existing = await first(env.DB,
-      "SELECT id FROM passes WHERE phone = ? AND semester_id = ? AND status = 'active'",
-      phone, semesterId
-    );
-    if (existing) throw new HttpError(409, "This student already has an active pass for that semester.");
+    const level = String(body.level || "");
+    const semester = String(body.semester || "");
+    if (!["100", "200", "300", "400"].includes(level) ||
+        !["1", "2", "ALL"].includes(semester)) {
+      throw new HttpError(400, "Choose a level and semester or full-level coverage.");
+    }
+    const auditReason = "Manual Super Admin grant";
+    const expiresAt = passExpiry(new Date(), semester);
+    const coverage = semester === "ALL" ? "semester IN ('1', '2', 'ALL')" : "(semester = ? OR semester = 'ALL')";
+    const existing = semester === "ALL"
+      ? await first(env.DB,
+        `SELECT id FROM passes
+         WHERE wa_id = ? AND level = ? AND ${coverage}
+           AND status = 'active' AND expires_at >= ? LIMIT 1`,
+        phone, level, new Date().toISOString()
+      )
+      : await first(env.DB,
+        `SELECT id FROM passes
+         WHERE wa_id = ? AND level = ? AND ${coverage}
+           AND status = 'active' AND expires_at >= ? LIMIT 1`,
+        phone, level, semester, new Date().toISOString()
+      );
+    if (existing) throw new HttpError(409, "This student already has active access for that level and semester.");
     const results = await env.DB.batch([
       env.DB.prepare(
-        `INSERT OR IGNORE INTO passes (id, phone, semester_id, source, granted_by, reason)
-         VALUES (?, ?, ?, 'admin', 'existing-cms-admin', ?)`
-      ).bind(crypto.randomUUID(), phone, semesterId, reason),
+        `INSERT INTO passes
+         (id, wa_id, level, semester, expires_at, source, granted_by, reason)
+         VALUES (?, ?, ?, ?, ?, 'admin', 'existing-cms-admin', ?)`
+      ).bind(crypto.randomUUID(), phone, level, semester, expiresAt, auditReason),
       env.DB.prepare(
         `INSERT INTO users (phone, updated_at) VALUES (?, CURRENT_TIMESTAMP)
          ON CONFLICT(phone) DO UPDATE SET updated_at = CURRENT_TIMESTAMP`
       ).bind(phone)
     ]);
     if (results[0]?.meta?.changes !== 1) {
-      throw new HttpError(409, "This student already has an active pass for that semester.");
+      throw new HttpError(409, "This student already has active access for that level and semester.");
     }
-    await auditAdmin(env, "grant-pass", { phone, semesterId, reason });
+    await auditAdmin(env, "grant-pass", { phone, level, semester, expiresAt, reason: auditReason });
     return searchUser(env, phone);
   }
 
@@ -1609,13 +2086,13 @@ async function processWhatsAppWebhook(env, payload) {
     const passId = typeof body.passId === "string" ? body.passId : "";
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
     if (reason.length < 3 || reason.length > 500) throw new HttpError(400, "Give a reason for revoking access (3–500 characters).");
-    const pass = await first(env.DB, "SELECT phone FROM passes WHERE id = ? AND status = 'active'", passId);
+    const pass = await first(env.DB, "SELECT wa_id FROM passes WHERE id = ? AND status = 'active'", passId);
     if (!pass) throw new HttpError(404, "An active pass with that ID was not found.");
     await env.DB.prepare(
       "UPDATE passes SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP, reason = ? WHERE id = ? AND status = 'active'"
     ).bind(reason, passId).run();
-    await auditAdmin(env, "revoke-pass", { phone: pass.phone, passId, reason });
-    return searchUser(env, pass.phone);
+    await auditAdmin(env, "revoke-pass", { phone: pass.wa_id, passId, reason });
+    return searchUser(env, pass.wa_id);
   }
 
   async function listPapers(env, search = "") {
@@ -1698,23 +2175,10 @@ async function processWhatsAppWebhook(env, payload) {
   }
 
   async function expirePasses(env) {
-    const rows = await all(env.DB,
-      `SELECT p.id, s.end_date, s.timezone FROM passes p
-       JOIN semester_calendar s ON s.id = p.semester_id
-       WHERE p.status = 'active'`
-    );
-    const expiredIds = rows
-      .filter((row) => row.end_date < localDate(new Date(), row.timezone))
-      .map((row) => row.id);
-    for (let offset = 0; offset < expiredIds.length; offset += 75) {
-      const batch = expiredIds.slice(offset, offset + 75);
-      if (!batch.length) continue;
-      const placeholders = batch.map(() => "?").join(",");
-      await env.DB.prepare(
-        `UPDATE passes SET status = 'expired' WHERE status = 'active' AND id IN (${placeholders})`
-      ).bind(...batch).run();
-    }
-    return expiredIds.length;
+    const result = await env.DB.prepare(
+      "UPDATE passes SET status = 'expired' WHERE status = 'active' AND expires_at < ?"
+    ).bind(new Date().toISOString()).run();
+    return result.meta?.changes || 0;
   }
 
   async function sendSemesterReminders(env) {
@@ -1731,13 +2195,13 @@ async function processWhatsAppWebhook(env, payload) {
     let sent = 0;
     for (const semester of eligibleSemesters) {
       const formerStudents = await all(env.DB,
-        `SELECT DISTINCT p.phone
+        `SELECT DISTINCT p.wa_id AS phone
          FROM passes p JOIN semester_calendar old ON old.id = p.semester_id
-         LEFT JOIN reminder_sends r ON r.phone = p.phone AND r.semester_id = ? AND r.status = 'sent'
+         LEFT JOIN reminder_sends r ON r.phone = p.wa_id AND r.semester_id = ? AND r.status = 'sent'
          WHERE old.end_date < ? AND p.status = 'expired' AND r.phone IS NULL
            AND NOT EXISTS (
              SELECT 1 FROM passes current
-             WHERE current.phone = p.phone AND current.semester_id = ?
+             WHERE current.wa_id = p.wa_id AND current.semester_id = ?
                AND current.status = 'active'
            )`,
         semester.id, semester.start_date, semester.id
@@ -1809,7 +2273,7 @@ async function processWhatsAppWebhook(env, payload) {
   }
 
   export default {
-    async fetch(request, env) {
+    async fetch(request, env, context) {
       const url = new URL(request.url);
       try {
         requireDatabase(env);
@@ -1846,7 +2310,20 @@ async function processWhatsAppWebhook(env, payload) {
           } catch {
             throw new HttpError(400, "The WhatsApp webhook body is invalid.");
           }
-          await processWhatsAppWebhook(env, body);
+          const hasMessages = Array.isArray(body?.entry) && body.entry.some((entry) =>
+            Array.isArray(entry?.changes) && entry.changes.some((change) =>
+              Array.isArray(change?.value?.messages) && change.value.messages.length > 0
+            )
+          );
+          if (!hasMessages) return jsonResponse(200, { received: true });
+          const processing = processWhatsAppWebhook(env, body).catch((error) => {
+            console.error("WhatsApp webhook message batch failed:", error);
+          });
+          if (context && typeof context.waitUntil === "function") {
+            context.waitUntil(processing);
+          } else {
+            await processing;
+          }
           return jsonResponse(200, { received: true });
         }
         if (url.pathname === "/api/paystack/webhook" && request.method === "POST") {
@@ -1855,6 +2332,9 @@ async function processWhatsAppWebhook(env, payload) {
         }
         if (url.pathname === "/payment/callback" && request.method === "GET") {
           return paymentCallback(request, env);
+        }
+        if (url.pathname === "/download" && request.method === "GET") {
+          return await servePaperDownload(url, env);
         }
         if (url.pathname === "/admin" && request.method === "POST") {
           await requireAdminBridge(request, env);
@@ -1879,14 +2359,27 @@ async function processWhatsAppWebhook(env, payload) {
   };
 
   export const __test = {
-    chooseSemester,
+    chooseSaleSemester,
+    addUtcMonths,
+    deduplicatePapers,
     editDistanceAtMostOne,
+    enforceMessageRateLimit,
+    hasPassForPaper,
+    limitInteractiveText,
+    paperDownloadUrl,
+    safePdfFilename,
     formatGhs,
     normalizePhone,
     normalizeSearch,
+    paginateResults,
+    parseDownloadCommand,
     parseGhsToPesewas,
     parsePercentToBasisPoints,
+    questionPathMetadata,
     parseSearchFilters,
+    passExpiry,
+    requiresLevelSelection,
+    requiresSemesterSelection,
     renderTemplate,
     scorePaperMatch,
     summarizePremiumAnalytics,

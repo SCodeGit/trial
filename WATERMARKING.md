@@ -2,7 +2,9 @@
 
 The GitHub Actions workflow **Watermark past-question PDFs** adds a centered,
 faint watermark and a small footer to eligible PDFs in the question library.
-It updates PDFs in place; it does not create separate copies.
+The centered watermark is plain text; only the small footer strip at the bottom
+of each page links to the site. It updates PDFs in place; it does not create
+separate copies.
 
 ## Process the library
 

@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { PDFDocument } = require("pdf-lib");
+const { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } = require("pdf-lib");
 const { WATERMARK_MARKER, watermarkPdf } = require("../scripts/pdf-watermark");
 const { validateOrigin, watermarkBatch } = require("../scripts/watermark-pdfs");
 
@@ -25,6 +25,13 @@ test("watermarks every page once and records the active site origin", async () =
   assert.equal(firstPdf.getPageCount(), 1);
   assert.match(firstPdf.getSubject(), /https:\/\/site\.example/);
   assert.ok(firstPdf.getKeywords().includes(WATERMARK_MARKER));
+  const annotations = firstPdf.getPage(0).node.Annots();
+  assert.equal(annotations.size(), 1);
+  const annotation = annotations.lookup(0, PDFDict);
+  const action = annotation.lookup(PDFName.of("A"), PDFDict);
+  assert.equal(action.lookup(PDFName.of("URI"), PDFString).decodeText(), "https://site.example/");
+  const rectangle = annotation.lookup(PDFName.of("Rect"), PDFArray).asArray().map((value) => value.asNumber());
+  assert.ok(rectangle[1] >= 0 && rectangle[3] <= 30);
 
   const second = await watermarkPdf(first.content, "https://new-site.example", { skipIfWatermarked: true });
   assert.equal(second.changed, false);
