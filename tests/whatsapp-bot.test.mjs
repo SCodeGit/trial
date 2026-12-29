@@ -69,6 +69,158 @@ test("subject searches match paper titles and apply all specified filters", () =
   assert.equal(__test.requiresSemesterSelection(__test.parseSearchFilters("Geography 300 sem 1")), false);
 });
 
+test("WhatsApp browsing requires question type, level, semester, and exact programme", async (t) => {
+  const outbound = [];
+  const papers = [
+    {
+      path: "ug/level 300/sem 1/Geography and History/2023 Regional Geography.pdf",
+      name: "2023 Regional Geography.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Geography and History",
+      category: "exam"
+    },
+    {
+      path: "ug/level 300/sem 1/Geography and History/2023 History Curriculum.pdf",
+      name: "2023 History Curriculum.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Geography and History",
+      category: "exam"
+    },
+    {
+      path: "ug/level 300/sem 1/Geography and History/2023 Quiz Geography.pdf",
+      name: "2023 Quiz Geography.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Geography and History",
+      category: "quiz"
+    },
+    {
+      path: "ug/level 300/sem 1/Basic Education/2023 English Language.pdf",
+      name: "2023 English Language.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Basic Education",
+      category: "exam"
+    }
+  ];
+  for (let index = 0; index < 8; index += 1) {
+    papers.push({
+      path: `ug/level 300/sem 1/Extra Programme ${index}/2023 Extra ${index}.pdf`,
+      name: `2023 Extra ${index}.pdf`,
+      level: "Level 300",
+      semester: "Semester 1",
+      program: `Extra Programme ${index}`,
+      category: "exam"
+    });
+  }
+  const messageBodies = {
+    welcome: "Welcome.",
+    level_prompt: "Choose your level.",
+    semester_prompt: "Choose a semester.",
+    result_intro: "Found {count} matching past questions:\n{papers}\n{actions}"
+  };
+  let userState = null;
+  let rateCount = 0;
+  const settings = [{ key: "bot_enabled", value: "1" }];
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => {
+              if (query.includes("FROM user_state")) {
+                return userState ? { state_json: JSON.stringify(userState) } : null;
+              }
+              if (query.includes("FROM inbound_rate_limits")) return { message_count: rateCount };
+              if (query.includes("FROM messages")) return { body: messageBodies[values[0]] };
+              if (query.includes("FROM settings")) {
+                const row = settings.find((setting) => setting.key === values[0]);
+                return row ? { value: row.value } : null;
+              }
+              return null;
+            },
+            all: async () => {
+              if (query.startsWith("SELECT key, value FROM settings")) return { results: settings };
+              if (query.includes("SELECT DISTINCT program FROM papers")) {
+                const [category, , level, , semester] = values;
+                const programs = [...new Set(papers
+                  .filter((paper) => (!category || paper.category === category) &&
+                    (!level || paper.level === level) &&
+                    (!semester || paper.semester === semester))
+                  .map((paper) => paper.program))].sort((a, b) => a.localeCompare(b));
+                return { results: programs.map((program) => ({ program })) };
+              }
+              if (query.includes("FROM papers")) {
+                const [level, , semester, , program, , category] = values;
+                return {
+                  results: papers.filter((paper) =>
+                    (!level || paper.level === level) &&
+                    (!semester || paper.semester === semester) &&
+                    (!program || paper.program === program) &&
+                    (!category || paper.category === category)
+                  )
+                };
+              }
+              return { results: [] };
+            },
+            run: async () => {
+              if (query.startsWith("INSERT INTO inbound_rate_limits")) rateCount += 1;
+              if (query.startsWith("INSERT INTO user_state")) userState = JSON.parse(values[1]);
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    outbound.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ messages: [{ id: "wamid.outbound" }] }), { status: 200 });
+  });
+  const env = {
+    DB: db,
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+  const phone = "233240000001";
+  const send = (id) => __test.handleUserMessage(env, id
+    ? { from: phone, type: "interactive", interactive: { list_reply: { id } } }
+    : { from: phone, type: "text", text: { body: "hello" } });
+  const latestList = () => outbound.filter((message) => message.interactive?.type === "list").at(-1);
+
+  await send();
+  assert.deepEqual(latestList().interactive.action.sections[0].rows.map((row) => row.id), [
+    "category:exam",
+    "category:quiz"
+  ]);
+  await send("category:exam");
+  assert.equal(latestList().interactive.action.sections[0].title, "Levels");
+  await send("level:300");
+  assert.equal(latestList().interactive.action.sections[0].title, "Semesters");
+  await send("semester:1");
+  const firstProgramPage = latestList().interactive.action.sections[0].rows;
+  assert.equal(firstProgramPage.length, 9);
+  assert.ok(firstProgramPage.every((row) => row.title !== "All programmes"));
+  await send(firstProgramPage[firstProgramPage.length - 1].id);
+  const secondProgramPage = latestList().interactive.action.sections[0].rows;
+  const selectedProgram = secondProgramPage.find((row) => row.title === "Geography and History");
+  assert.ok(selectedProgram.id.startsWith("program:select:"));
+  await send(selectedProgram.id);
+
+  assert.equal(userState.lastSearchProgram, "Geography and History");
+  assert.equal(userState.lastSearchCategory, "exam");
+  assert.deepEqual(userState.lastResults, [
+    papers[1].path,
+    papers[0].path
+  ]);
+  const resultsText = outbound.filter((message) => message.type === "text").at(-1).text.body;
+  assert.match(resultsText, /2023 Regional Geography\.pdf/);
+  assert.doesNotMatch(resultsText, /2023 English Language\.pdf|2023 Quiz Geography\.pdf/);
+});
+
 test("paper matching deduplicates identical filenames and only grants access by matching pass scope", async () => {
   const papers = [
     { name: "2021 Duplicate.pdf", path: "one/2021 Duplicate.pdf" },

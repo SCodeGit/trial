@@ -467,6 +467,26 @@ async function sendLevelMenu(env, to) {
   });
 }
 
+async function sendQuestionTypeMenu(env, to) {
+  await sendWhatsApp(env, to, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: "Choose Exam or Quiz questions." },
+      action: {
+        button: "Choose type",
+        sections: [{
+          title: "Question type",
+          rows: [
+            { id: "category:exam", title: "Exam Questions" },
+            { id: "category:quiz", title: "Quiz Questions" }
+          ]
+        }]
+      }
+    }
+  });
+}
+
 async function sendSemesterMenu(env, to) {
   await sendWhatsApp(env, to, {
     type: "interactive",
@@ -481,6 +501,87 @@ async function sendSemesterMenu(env, to) {
             { id: "semester:1", title: "Semester 1".slice(0, 24) },
             { id: "semester:2", title: "Semester 2".slice(0, 24) }
           ]
+        }]
+      }
+    }
+  });
+}
+
+async function listPrograms(db, category, level, semester) {
+  const rows = await all(db,
+    `SELECT DISTINCT program FROM papers
+     WHERE (? IS NULL OR category = ?)
+       AND (? IS NULL OR level = ?)
+       AND (? IS NULL OR semester = ?)
+       AND program IS NOT NULL AND trim(program) <> ''
+     ORDER BY program COLLATE NOCASE
+     LIMIT 500`,
+    category, category, level, level, semester, semester
+  );
+  const seen = new Set();
+  return rows
+    .map((row) => String(row.program || "").trim())
+    .filter((program) => {
+      const key = program.toLocaleLowerCase("en");
+      if (!program || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+async function sendProgramMenu(env, to, state, requestedPage = 1) {
+  const filters = parseSearchFilters(state.pendingSearch || "");
+  const level = filters.level || state.selectedLevel;
+  const semester = filters.semester || state.selectedSemester;
+  if (!level || !semester) {
+    await sendLevelMenu(env, to);
+    return;
+  }
+  const programs = await listPrograms(env.DB, state.selectedCategory || null, level, semester);
+  const page = paginateResults(programs, requestedPage, 8);
+  state.selectedLevel = level;
+  state.selectedSemester = semester;
+  state.programChoices = programs;
+  state.programPage = page.page;
+  await saveUserState(env.DB, to, state);
+  if (!programs.length) {
+    await sendText(env, to, "No programmes are available for those selections.");
+    return;
+  }
+  const rows = page.results.map((program, index) => {
+    const position = page.start + index;
+    return {
+      id: `program:select:${position}`,
+      title: program.slice(0, 24),
+      description: program.slice(0, 72)
+    };
+  });
+  if (page.page > 1) {
+    rows.push({
+      id: `programs:page:${page.page - 1}`,
+      title: "Previous programmes"
+    });
+  }
+  if (page.page < page.totalPages) {
+    rows.push({
+      id: `programs:page:${page.page + 1}`,
+      title: "Next programmes"
+    });
+  }
+  const categoryLabel = state.selectedCategory === "quiz" ? "Quiz" :
+    state.selectedCategory === "exam" ? "Exam" : "past";
+  await sendWhatsApp(env, to, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: {
+        text: `Choose a programme for ${level} ${semester} ${categoryLabel} questions.`
+      },
+      action: {
+        button: "Choose programme",
+        sections: [{
+          title: "Programmes",
+          rows
         }]
       }
     }
@@ -658,7 +759,7 @@ async function sendCheckoutOptions(env, phone, paper, state) {
   });
 }
 
-async function searchPapers(db, query) {
+async function searchPapers(db, query, program = null, category = null) {
   const filters = parseSearchFilters(query);
   if (!filters.keywords.length && !filters.level && !filters.semester && !filters.year) return [];
   const candidates = await all(db,
@@ -666,9 +767,12 @@ async function searchPapers(db, query) {
      FROM papers
      WHERE (? IS NULL OR level = ?)
        AND (? IS NULL OR semester = ?)
+       AND (? IS NULL OR program = ?)
+       AND (? IS NULL OR category = ?)
      ORDER BY name COLLATE NOCASE
      LIMIT 5000`,
-    filters.level, filters.level, filters.semester, filters.semester
+    filters.level, filters.level, filters.semester, filters.semester,
+    program, program, category, category
   );
   return deduplicatePapers(candidates
     .map((paper) => ({ paper, score: scorePaperMatch(paper, filters) }))
@@ -677,13 +781,15 @@ async function searchPapers(db, query) {
     .map((entry) => entry.paper));
 }
 
-async function searchAndReply(env, phone, query, state, requestedPage = 1) {
-  const matches = await searchPapers(env.DB, query);
+async function searchAndReply(env, phone, query, state, requestedPage = 1, program = null, category = null) {
+  const matches = await searchPapers(env.DB, query, program, category);
   const page = paginateResults(matches, requestedPage);
   const visible = page.results;
   state.lastResults = visible.map((paper) => paper.path);
   state.lastSearchQuery = query;
   state.lastSearchPage = page.page;
+  state.lastSearchProgram = program;
+  state.lastSearchCategory = category;
   state.awaitingEmail = false;
   await saveUserState(env.DB, phone, state);
   if (!visible.length) {
@@ -1090,27 +1196,66 @@ async function handleUserMessage(env, message) {
   const lowered = input.toLowerCase().trim();
   if (/^(hi|hello|hey|start|menu|welcome)\b/.test(lowered)) {
     delete state.pendingSearch;
+    delete state.selectedCategory;
     delete state.selectedLevel;
+    delete state.selectedSemester;
+    delete state.programChoices;
+    delete state.programPage;
     state.lastResults = [];
     delete state.lastSearchQuery;
     delete state.lastSearchPage;
+    delete state.lastSearchProgram;
+    delete state.lastSearchCategory;
     await saveUserState(env.DB, phone, state);
     await sendConfigured(env, phone, "welcome");
-    await sendLevelMenu(env, phone);
+    await sendQuestionTypeMenu(env, phone);
+    return;
+  }
+  if (/^category:(exam|quiz)$/.test(lowered)) {
+    state.selectedCategory = lowered.split(":")[1];
+    delete state.selectedLevel;
+    delete state.selectedSemester;
+    delete state.programChoices;
+    delete state.programPage;
+    state.lastResults = [];
+    delete state.lastSearchQuery;
+    delete state.lastSearchPage;
+    delete state.lastSearchProgram;
+    delete state.lastSearchCategory;
+    const filters = parseSearchFilters(state.pendingSearch || "");
+    if (filters.level) state.selectedLevel = filters.level;
+    if (filters.semester) state.selectedSemester = filters.semester;
+    await saveUserState(env.DB, phone, state);
+    if (!state.selectedLevel) {
+      await sendLevelMenu(env, phone);
+    } else if (!state.selectedSemester) {
+      await sendSemesterMenu(env, phone);
+    } else {
+      await sendProgramMenu(env, phone, state);
+    }
     return;
   }
   if (/^level:(100|200|300|400)$/.test(lowered)) {
+    if (!state.selectedCategory) {
+      await sendQuestionTypeMenu(env, phone);
+      return;
+    }
     state.selectedLevel = `Level ${lowered.split(":")[1]}`;
+    delete state.selectedSemester;
+    delete state.programChoices;
+    delete state.programPage;
     if (state.pendingSearch) {
       const query = `${state.pendingSearch} ${state.selectedLevel}`;
-      if (requiresSemesterSelection(parseSearchFilters(query))) {
-        state.pendingSearch = query;
+      const filters = parseSearchFilters(query);
+      state.pendingSearch = query;
+      if (!filters.semester) {
         await saveUserState(env.DB, phone, state);
         await sendSemesterMenu(env, phone);
         return;
       }
-      delete state.pendingSearch;
-      await searchAndReply(env, phone, query, state);
+      state.selectedSemester = filters.semester;
+      await saveUserState(env.DB, phone, state);
+      await sendProgramMenu(env, phone, state);
       return;
     }
     await saveUserState(env.DB, phone, state);
@@ -1118,29 +1263,71 @@ async function handleUserMessage(env, message) {
     return;
   }
   if (/^semester:[12]$/.test(lowered)) {
-    if (state.pendingSearch) {
-      const query = `${state.pendingSearch} semester ${lowered.split(":")[1]}`;
-      delete state.pendingSearch;
-      await searchAndReply(env, phone, query, state);
+    if (!state.selectedCategory) {
+      await sendQuestionTypeMenu(env, phone);
       return;
     }
     if (!state.selectedLevel) {
       await sendLevelMenu(env, phone);
       return;
     }
-    await searchAndReply(env, phone, `${state.selectedLevel} semester ${lowered.split(":")[1]}`, state);
+    const query = state.pendingSearch
+      ? `${state.pendingSearch} semester ${lowered.split(":")[1]}`
+      : `${state.selectedLevel} semester ${lowered.split(":")[1]}`;
+    state.pendingSearch = query;
+    state.selectedSemester = `Semester ${lowered.split(":")[1]}`;
+    delete state.programChoices;
+    delete state.programPage;
+    await saveUserState(env.DB, phone, state);
+    await sendProgramMenu(env, phone, state);
+    return;
+  }
+  const programPageMatch = lowered.match(/^programs:page:(\d+)$/);
+  if (interactiveId && programPageMatch) {
+    if (!state.selectedLevel || !state.selectedSemester || !state.selectedCategory) {
+      await sendQuestionTypeMenu(env, phone);
+      return;
+    }
+    await sendProgramMenu(env, phone, state, Number(programPageMatch[1]));
+    return;
+  }
+  const programMatch = lowered.match(/^program:select:(\d+)$/);
+  if (interactiveId && programMatch) {
+    const program = state.programChoices?.[Number(programMatch[1])];
+    if (typeof program !== "string" || !state.selectedLevel || !state.selectedSemester) {
+      if (state.selectedLevel && state.selectedSemester) {
+        await sendProgramMenu(env, phone, state, state.programPage || 1);
+      } else {
+        await sendQuestionTypeMenu(env, phone);
+      }
+      return;
+    }
+    const query = state.pendingSearch ||
+      `${state.selectedLevel} ${state.selectedSemester}`;
+    delete state.pendingSearch;
+    delete state.programChoices;
+    delete state.programPage;
+    await searchAndReply(
+      env, phone, query, state, 1, program, state.selectedCategory || null
+    );
     return;
   }
   const pageMatch = lowered.match(/^search:page:(\d+)$/);
   if (interactiveId && pageMatch && state.lastSearchQuery) {
-    await searchAndReply(env, phone, state.lastSearchQuery, state, Number(pageMatch[1]));
+    await searchAndReply(
+      env, phone, state.lastSearchQuery, state, Number(pageMatch[1]),
+      state.lastSearchProgram || null, state.lastSearchCategory || null
+    );
     return;
   }
   const paperButtonMatch = lowered.match(/^paper:(?:(\d+):)?(\d+)$/);
   if (interactiveId && paperButtonMatch) {
     const buttonPage = paperButtonMatch[1] ? Number(paperButtonMatch[1]) : state.lastSearchPage;
     if (state.lastSearchQuery && buttonPage !== state.lastSearchPage) {
-      await searchAndReply(env, phone, state.lastSearchQuery, state, state.lastSearchPage);
+      await searchAndReply(
+        env, phone, state.lastSearchQuery, state, state.lastSearchPage,
+        state.lastSearchProgram || null, state.lastSearchCategory || null
+      );
       return;
     }
     await downloadPapers(env, phone, state, [Number(paperButtonMatch[2])]);
@@ -1150,7 +1337,10 @@ async function handleUserMessage(env, message) {
   if (interactiveId && bulkButtonMatch) {
     const buttonPage = bulkButtonMatch[1] ? Number(bulkButtonMatch[1]) : state.lastSearchPage;
     if (state.lastSearchQuery && buttonPage !== state.lastSearchPage) {
-      await searchAndReply(env, phone, state.lastSearchQuery, state, state.lastSearchPage);
+      await searchAndReply(
+        env, phone, state.lastSearchQuery, state, state.lastSearchPage,
+        state.lastSearchProgram || null, state.lastSearchCategory || null
+      );
       return;
     }
     await downloadPapers(env, phone, state, "all");
@@ -1275,17 +1465,21 @@ async function handleUserMessage(env, message) {
     await sendConfigured(env, phone, "help");
     return;
   }
-  if (requiresLevelSelection(filters) || requiresSemesterSelection(filters)) {
+  if (!state.selectedCategory || !filters.level || !filters.semester) {
     state.pendingSearch = input;
     state.lastResults = [];
     delete state.lastSearchQuery;
     delete state.lastSearchPage;
     await saveUserState(env.DB, phone, state);
-    if (requiresLevelSelection(filters)) await sendLevelMenu(env, phone);
+    if (!state.selectedCategory) await sendQuestionTypeMenu(env, phone);
+    else if (!filters.level) await sendLevelMenu(env, phone);
     else await sendSemesterMenu(env, phone);
     return;
   }
-  await searchAndReply(env, phone, input, state);
+  if (filters.level) state.selectedLevel = filters.level;
+  if (filters.semester) state.selectedSemester = filters.semester;
+  state.pendingSearch = input;
+  await sendProgramMenu(env, phone, state);
 }
 
 async function claimInboundMessage(db, messageId) {
@@ -2384,8 +2578,10 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     requiresLevelSelection,
     requiresSemesterSelection,
     renderTemplate,
+    searchPapers,
     scorePaperMatch,
     summarizePremiumAnalytics,
+    handleUserMessage,
     validateDate,
     validateTimeZone,
     verifyHmac
