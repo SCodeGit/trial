@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1116">
   <title>WhatsApp Bot Admin | SCode</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem("scode-theme") === "dark" ? "dark" : "light";</script>
   <style>
     :root {
       color-scheme: dark;
@@ -34,6 +35,28 @@
       --shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
       font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
       font-synthesis: none;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f3f7f8;
+      --bg-elev: rgba(255, 255, 255, 0.94);
+      --bg-card: rgba(255, 255, 255, 0.96);
+      --bg-input: #fff;
+      --bg-hover: rgba(15, 23, 42, 0.05);
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(15, 23, 42, 0.2);
+      --text: #10202b;
+      --text-muted: #566572;
+      --accent: #059669;
+      --accent-hover: #047857;
+      --accent-soft: rgba(5, 150, 105, 0.12);
+      --accent-border: rgba(5, 150, 105, 0.3);
+      --warn-soft: rgba(180, 83, 9, 0.1);
+      --warn-border: rgba(180, 83, 9, 0.28);
+      --danger-soft: rgba(220, 38, 38, 0.08);
+      --danger-border: rgba(220, 38, 38, 0.28);
+      --shadow: 0 16px 38px rgba(15, 23, 42, 0.1);
     }
 
     *, *::before, *::after {
@@ -70,6 +93,22 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .theme-toggle {
+      min-height: 38px;
+      padding: 7px 13px;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      background: var(--bg-elev);
+      white-space: nowrap;
     }
 
     .brand-group {
@@ -583,6 +622,65 @@
       display: none !important;
     }
 
+    :root[data-theme="light"] header {
+      background: rgba(243, 247, 248, 0.92);
+    }
+
+    :root[data-theme="light"] .brand-mark {
+      color: #052e16;
+    }
+
+    :root[data-theme="light"] .topbar a {
+      background: rgba(255, 255, 255, 0.85);
+    }
+
+    :root[data-theme="light"] .banner-note {
+      color: #355160;
+    }
+
+    :root[data-theme="light"] .stat strong,
+    :root[data-theme="light"] .message-head label {
+      color: #10202b;
+    }
+
+    :root[data-theme="light"] label {
+      color: #334553;
+    }
+
+    :root[data-theme="light"] .inline-check {
+      background: rgba(15, 23, 42, 0.025);
+    }
+
+    :root[data-theme="light"] .inline-check:hover,
+    :root[data-theme="light"] tbody tr:hover {
+      background: rgba(15, 23, 42, 0.045);
+    }
+
+    :root[data-theme="light"] .tabs button[aria-selected="true"] {
+      color: #065f46;
+    }
+
+    :root[data-theme="light"] .status[data-kind="error"] {
+      color: #991b1b;
+    }
+
+    :root[data-theme="light"] .status[data-kind="success"] {
+      color: #166534;
+    }
+
+    :root[data-theme="light"] .message-head .key-pill {
+      color: #1d4ed8;
+    }
+
+    :root[data-theme="light"] .preview {
+      color: #243b33;
+      background: #f1f7f4;
+    }
+
+    :root[data-theme="light"] button.danger {
+      color: #991b1b;
+    }
+
     @media (max-width: 720px) {
       .grid {
         grid-template-columns: 1fr;
@@ -594,6 +692,10 @@
       .topbar {
         flex-direction: column;
         align-items: flex-start;
+      }
+      .topbar-actions {
+        width: 100%;
+        flex-wrap: wrap;
       }
       main {
         width: min(100% - 24px, 1320px);
@@ -615,7 +717,10 @@
           <span class="brand-sub">Super Admin · S-Code Past Questions</span>
         </div>
       </div>
-      <a href="./cms.html">← Back to CMS dashboard</a>
+      <div class="topbar-actions">
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">Switch to dark mode</button>
+        <a href="./cms.html">← Back to CMS dashboard</a>
+      </div>
     </div>
   </header>
 
@@ -640,6 +745,7 @@
         <button type="button" role="tab" aria-selected="false" data-panel="promos">Price &amp; promos</button>
         <button type="button" role="tab" aria-selected="false" data-panel="users">Student access</button>
         <button type="button" role="tab" aria-selected="false" data-panel="library">Question library</button>
+        <button type="button" role="tab" aria-selected="false" data-panel="ai">AI Paper Solver</button>
       </nav>
 
       <section id="panel-overview" class="panel" role="tabpanel">
@@ -647,7 +753,7 @@
           <div class="row">
             <div>
               <h2>Bot status &amp; launch readiness</h2>
-              <p class="hint">AI solving remains locked in Phase 1. Pass dates are calculated from successful purchases: semester access lasts four months, and full-level access lasts one year. Disable the pass lock to allow free WhatsApp downloads.</p>
+              <p class="hint">AI solving is disabled by default and controlled in the AI Paper Solver tab. Pass dates are calculated from successful purchases: semester access lasts four months, and full-level access lasts one year. Disable the pass lock to allow free WhatsApp downloads.</p>
             </div>
             <button id="sync-library" class="secondary" type="button">Sync question library</button>
           </div>
@@ -836,11 +942,63 @@
           </div>
         </div>
       </section>
+
+      <section id="panel-ai" class="panel" role="tabpanel" hidden>
+        <div class="card">
+          <h2>AI Paper Solver settings</h2>
+          <p class="hint">Both switches default to off. Enabling the solver requires the GEMINI_API_KEY Worker secret.</p>
+          <div class="grid">
+            <label class="inline-check"><input id="ai-solver-enabled" type="checkbox"> Global AI Solver</label>
+            <label class="inline-check"><input id="ai-paywall-enabled" type="checkbox"> Require Payment for AI</label>
+            <div>
+              <label for="ai-price">AI Add-on Price (GHS)</label>
+              <input id="ai-price" inputmode="decimal" placeholder="5.00">
+            </div>
+          </div>
+          <div class="actions"><button id="save-ai-settings" type="button">Save AI settings</button></div>
+          <p id="ai-settings-status" class="status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="card">
+          <h2>Manual AI whitelist</h2>
+          <p class="hint">Grant permanent access by leaving expiry blank, or choose an expiry date. These manual grants work even when the global solver is off.</p>
+          <div class="grid">
+            <div><label for="ai-whitelist-phone">WhatsApp number</label><input id="ai-whitelist-phone" inputmode="tel" placeholder="233..."></div>
+            <div><label for="ai-whitelist-expiry">Expiry date (optional)</label><input id="ai-whitelist-expiry" type="date"></div>
+          </div>
+          <div class="actions">
+            <button id="grant-ai-access" type="button">Grant AI Access</button>
+            <button id="revoke-ai-access" class="danger" type="button">Revoke</button>
+          </div>
+          <p id="ai-access-status" class="status" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>WhatsApp number</th><th>Source</th><th>Expires</th><th>Actions</th></tr></thead>
+              <tbody id="ai-access-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 
   <script>
     "use strict";
+    const themeToggle = document.getElementById("theme-toggle");
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    function setTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      localStorage.setItem("scode-theme", theme);
+      const dark = theme === "dark";
+      themeColorMeta.content = dark ? "#0b1116" : "#f3f7f8";
+      themeToggle.textContent = dark ? "Switch to light mode" : "Switch to dark mode";
+      themeToggle.setAttribute("aria-pressed", String(dark));
+    }
+    setTheme(document.documentElement.dataset.theme || "light");
+    themeToggle.addEventListener("click", () => {
+      setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    });
+
     const gate = document.getElementById("access-gate");
     const gateMessage = document.getElementById("gate-message");
     const app = document.getElementById("admin-app");
@@ -969,7 +1127,7 @@
         addReadiness("WhatsApp Cloud API", data.whatsappReady),
         addReadiness("Paystack", data.paystackReady),
         addReadiness("Renewal template", data.renewalTemplateReady),
-        addReadiness("AI solver (locked)", !data.settings.aiSolverEnabled)
+        addReadiness("Gemini API key", data.geminiReady)
       );
       readiness.append(list);
 
@@ -1000,12 +1158,64 @@
       document.getElementById("full-level-price").value = data.settings.fullLevelPriceGhs;
       document.getElementById("default-timezone").value = data.settings.timezone || "Africa/Accra";
       document.getElementById("website-url").value = data.settings.websiteUrl;
+      document.getElementById("ai-solver-enabled").checked = data.settings.aiSolverEnabled;
+      document.getElementById("ai-paywall-enabled").checked = data.settings.aiPaywallEnabled;
+      document.getElementById("ai-price").value = data.settings.aiPriceGhs;
       if (!document.getElementById("semester-timezone").value) {
         document.getElementById("semester-timezone").value = data.settings.timezone || "Africa/Accra";
       }
       renderMessages(data.messages, data.messageKeys);
       renderSemesters(data.semesters);
       renderPromos(data.promos);
+      renderAiAccess(data.aiAccess);
+    }
+
+    function renderAiAccess(accessRows) {
+      const body = document.getElementById("ai-access-list");
+      body.replaceChildren();
+      if (!accessRows?.length) {
+        const row = document.createElement("tr");
+        const empty = document.createElement("td");
+        empty.colSpan = 4;
+        empty.className = "hint";
+        empty.textContent = "No AI access grants yet.";
+        row.append(empty);
+        body.append(row);
+        return;
+      }
+      const sourceNames = {
+        manual: "Manual whitelist",
+        paystack_addon: "Paystack AI add-on",
+        full_package: "Full-level package"
+      };
+      accessRows.forEach((access) => {
+        const row = document.createElement("tr");
+        for (const value of [
+          access.wa_id,
+          sourceNames[access.source] || access.source,
+          access.expires_at || "Permanent"
+        ]) {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
+        }
+        const actions = document.createElement("td");
+        if (access.source === "manual") {
+          const revoke = document.createElement("button");
+          revoke.type = "button";
+          revoke.className = "danger";
+          revoke.textContent = "Revoke";
+          revoke.setAttribute("aria-label", `Revoke AI access for ${access.wa_id}`);
+          revoke.addEventListener("click", () => {
+            run("revoke-pass", { aiAccess: true, phone: access.wa_id }, "ai-access-status", "Manual AI access revoked.", (result) =>
+              renderAiAccess(result.aiAccess)
+            );
+          });
+          actions.append(revoke);
+        }
+        row.append(actions);
+        body.append(row);
+      });
     }
 
     function renderPremiumAnalytics(premium) {
@@ -1346,6 +1556,26 @@
       }, "overview-status", "Settings saved.", renderDashboard);
     });
     document.getElementById("refresh-dashboard").addEventListener("click", refreshDashboard);
+    document.getElementById("save-ai-settings").addEventListener("click", () => {
+      run("save-settings", {
+        aiSolverEnabled: document.getElementById("ai-solver-enabled").checked,
+        aiPaywallEnabled: document.getElementById("ai-paywall-enabled").checked,
+        aiPriceGhs: document.getElementById("ai-price").value.trim()
+      }, "ai-settings-status", "AI settings saved.", renderDashboard);
+    });
+    document.getElementById("grant-ai-access").addEventListener("click", () => {
+      run("grant-pass", {
+        aiAccess: true,
+        phone: document.getElementById("ai-whitelist-phone").value.trim(),
+        expiresAt: document.getElementById("ai-whitelist-expiry").value
+      }, "ai-access-status", "AI access granted.", (result) => renderAiAccess(result.aiAccess));
+    });
+    document.getElementById("revoke-ai-access").addEventListener("click", () => {
+      run("revoke-pass", {
+        aiAccess: true,
+        phone: document.getElementById("ai-whitelist-phone").value.trim()
+      }, "ai-access-status", "Manual AI access revoked.", (result) => renderAiAccess(result.aiAccess));
+    });
     document.getElementById("sync-library").addEventListener("click", () => {
       run("sync-questions", {}, "overview-status", "Question library synchronized.", refreshDashboard);
     });
