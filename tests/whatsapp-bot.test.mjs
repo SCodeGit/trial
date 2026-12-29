@@ -69,6 +69,158 @@ test("subject searches match paper titles and apply all specified filters", () =
   assert.equal(__test.requiresSemesterSelection(__test.parseSearchFilters("Geography 300 sem 1")), false);
 });
 
+test("WhatsApp browsing requires question type, level, semester, and exact programme", async (t) => {
+  const outbound = [];
+  const papers = [
+    {
+      path: "ug/level 300/sem 1/Geography and History/2023 Regional Geography.pdf",
+      name: "2023 Regional Geography.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Geography and History",
+      category: "exam"
+    },
+    {
+      path: "ug/level 300/sem 1/Geography and History/2023 History Curriculum.pdf",
+      name: "2023 History Curriculum.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Geography and History",
+      category: "exam"
+    },
+    {
+      path: "ug/level 300/sem 1/Geography and History/2023 Quiz Geography.pdf",
+      name: "2023 Quiz Geography.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Geography and History",
+      category: "quiz"
+    },
+    {
+      path: "ug/level 300/sem 1/Basic Education/2023 English Language.pdf",
+      name: "2023 English Language.pdf",
+      level: "Level 300",
+      semester: "Semester 1",
+      program: "Basic Education",
+      category: "exam"
+    }
+  ];
+  for (let index = 0; index < 8; index += 1) {
+    papers.push({
+      path: `ug/level 300/sem 1/Extra Programme ${index}/2023 Extra ${index}.pdf`,
+      name: `2023 Extra ${index}.pdf`,
+      level: "Level 300",
+      semester: "Semester 1",
+      program: `Extra Programme ${index}`,
+      category: "exam"
+    });
+  }
+  const messageBodies = {
+    welcome: "Welcome.",
+    level_prompt: "Choose your level.",
+    semester_prompt: "Choose a semester.",
+    result_intro: "Found {count} matching past questions:\n{papers}\n{actions}"
+  };
+  let userState = null;
+  let rateCount = 0;
+  const settings = [{ key: "bot_enabled", value: "1" }];
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => {
+              if (query.includes("FROM user_state")) {
+                return userState ? { state_json: JSON.stringify(userState) } : null;
+              }
+              if (query.includes("FROM inbound_rate_limits")) return { message_count: rateCount };
+              if (query.includes("FROM messages")) return { body: messageBodies[values[0]] };
+              if (query.includes("FROM settings")) {
+                const row = settings.find((setting) => setting.key === values[0]);
+                return row ? { value: row.value } : null;
+              }
+              return null;
+            },
+            all: async () => {
+              if (query.startsWith("SELECT key, value FROM settings")) return { results: settings };
+              if (query.includes("SELECT DISTINCT program FROM papers")) {
+                const [category, , level, , semester] = values;
+                const programs = [...new Set(papers
+                  .filter((paper) => (!category || paper.category === category) &&
+                    (!level || paper.level === level) &&
+                    (!semester || paper.semester === semester))
+                  .map((paper) => paper.program))].sort((a, b) => a.localeCompare(b));
+                return { results: programs.map((program) => ({ program })) };
+              }
+              if (query.includes("FROM papers")) {
+                const [level, , semester, , program, , category] = values;
+                return {
+                  results: papers.filter((paper) =>
+                    (!level || paper.level === level) &&
+                    (!semester || paper.semester === semester) &&
+                    (!program || paper.program === program) &&
+                    (!category || paper.category === category)
+                  )
+                };
+              }
+              return { results: [] };
+            },
+            run: async () => {
+              if (query.startsWith("INSERT INTO inbound_rate_limits")) rateCount += 1;
+              if (query.startsWith("INSERT INTO user_state")) userState = JSON.parse(values[1]);
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    outbound.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ messages: [{ id: "wamid.outbound" }] }), { status: 200 });
+  });
+  const env = {
+    DB: db,
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+  const phone = "233240000001";
+  const send = (id) => __test.handleUserMessage(env, id
+    ? { from: phone, type: "interactive", interactive: { list_reply: { id } } }
+    : { from: phone, type: "text", text: { body: "hello" } });
+  const latestList = () => outbound.filter((message) => message.interactive?.type === "list").at(-1);
+
+  await send();
+  assert.deepEqual(latestList().interactive.action.sections[0].rows.map((row) => row.id), [
+    "category:exam",
+    "category:quiz"
+  ]);
+  await send("category:exam");
+  assert.equal(latestList().interactive.action.sections[0].title, "Levels");
+  await send("level:300");
+  assert.equal(latestList().interactive.action.sections[0].title, "Semesters");
+  await send("semester:1");
+  const firstProgramPage = latestList().interactive.action.sections[0].rows;
+  assert.equal(firstProgramPage.length, 9);
+  assert.ok(firstProgramPage.every((row) => row.title !== "All programmes"));
+  await send(firstProgramPage[firstProgramPage.length - 1].id);
+  const secondProgramPage = latestList().interactive.action.sections[0].rows;
+  const selectedProgram = secondProgramPage.find((row) => row.title === "Geography and History");
+  assert.ok(selectedProgram.id.startsWith("program:select:"));
+  await send(selectedProgram.id);
+
+  assert.equal(userState.lastSearchProgram, "Geography and History");
+  assert.equal(userState.lastSearchCategory, "exam");
+  assert.deepEqual(userState.lastResults, [
+    papers[1].path,
+    papers[0].path
+  ]);
+  const resultsText = outbound.filter((message) => message.type === "text").at(-1).text.body;
+  assert.match(resultsText, /2023 Regional Geography\.pdf/);
+  assert.doesNotMatch(resultsText, /2023 English Language\.pdf|2023 Quiz Geography\.pdf/);
+});
+
 test("paper matching deduplicates identical filenames and only grants access by matching pass scope", async () => {
   const papers = [
     { name: "2021 Duplicate.pdf", path: "one/2021 Duplicate.pdf" },
@@ -177,6 +329,13 @@ test("GHS and percentage values use integer pesewas and basis points", () => {
   assert.throws(() => __test.parsePercentToBasisPoints("0"), /greater than 0/);
 });
 
+test("timezone validation trims values and defaults blank input to Ghana time", () => {
+  assert.equal(__test.validateTimeZone(" Africa/Accra "), "Africa/Accra");
+  assert.equal(__test.validateTimeZone(""), "Africa/Accra");
+  assert.equal(__test.validateTimeZone("   "), "Africa/Accra");
+  assert.throws(() => __test.validateTimeZone("Ghana"), /valid IANA time zone/);
+});
+
 test("semester selection uses configured fixed dates and chooses the next term during a break", () => {
   const semesters = [
     {
@@ -252,8 +411,162 @@ test("premium analytics count distinct users with active passes and keep paid to
 test("WhatsApp identifiers and calendar dates are validated", () => {
   assert.equal(__test.normalizePhone("+233 24 123 4567"), "233241234567");
   assert.throws(() => __test.normalizePhone("0241234567"), /country code/);
+  assert.equal(__test.normalizeGhanaMobileNumber("024 000 0001"), "0240000001");
+  assert.equal(__test.normalizeGhanaMobileNumber("+233 24 000 0001"), "0240000001");
+  assert.equal(__test.normalizeGhanaMobileNumber("233201234567"), "0201234567");
+  assert.equal(__test.normalizeGhanaMobileNumber("12345678"), null);
   assert.equal(__test.validateDate("2028-02-29", "Start date"), "2028-02-29");
   assert.throws(() => __test.validateDate("2027-02-29", "Start date"), /valid calendar date/);
+});
+
+test("promo checkout can start a direct Ghana Mobile Money charge", async (t) => {
+  const outbound = [];
+  const settings = [
+    { key: "bot_enabled", value: "1" },
+    { key: "checkout_enabled", value: "1" },
+    { key: "price_pesewas", value: "500" },
+    { key: "full_level_price_pesewas", value: "1500" },
+    { key: "allow_promo_combinations", value: "0" }
+  ];
+  const promo = {
+    code: "SAVE10",
+    active: 1,
+    scope: "semester_pass",
+    starts_at: null,
+    ends_at: null,
+    target_phone: null,
+    max_uses: null,
+    used_count: 0,
+    reserved_count: 0,
+    combinable: 0,
+    discount_type: "percent",
+    discount_value: 1000
+  };
+  let userState = null;
+  let rateCount = 0;
+  const batchedStatements = [];
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            query,
+            values,
+            first: async () => {
+              if (query.includes("FROM user_state")) {
+                return userState ? { state_json: JSON.stringify(userState) } : null;
+              }
+              if (query.includes("FROM inbound_rate_limits")) return { message_count: rateCount };
+              if (query.includes("FROM settings WHERE key")) {
+                const row = settings.find((item) => item.key === values[0]);
+                return row ? { value: row.value } : null;
+              }
+              if (query.includes("FROM settings")) return null;
+              if (query.includes("FROM messages")) {
+                return { body: "Promo code saved. Choose how you would like to pay to continue." };
+              }
+              if (query.includes("FROM passes")) return null;
+              if (query.includes("FROM users")) return { email: "student@example.com" };
+              if (query.includes("FROM promo_codes")) return values[0] === promo.code ? promo : null;
+              return null;
+            },
+            all: async () => ({ results: settings }),
+            run: async () => {
+              if (query.startsWith("INSERT INTO inbound_rate_limits")) rateCount += 1;
+              if (query.startsWith("INSERT INTO user_state")) userState = JSON.parse(values[1]);
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    },
+    batch: async (statements) => {
+      batchedStatements.push(...statements);
+      return statements.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  let chargePayload;
+  let hostedPayload;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === "https://api.paystack.co/charge") {
+      chargePayload = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        status: true,
+        data: { reference: chargePayload.reference, status: "pending" }
+      }), { status: 200 });
+    }
+    if (url === "https://api.paystack.co/transaction/initialize") {
+      hostedPayload = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        status: true,
+        data: { authorization_url: "https://checkout.example/hosted" }
+      }), { status: 200 });
+    }
+    outbound.push(JSON.parse(options.body));
+    return new Response(null, { status: 200 });
+  });
+  const env = {
+    DB: db,
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0",
+    PAYSTACK_SECRET_KEY: "secret",
+    PAYMENT_CALLBACK_URL: "https://bot.example/payment/callback"
+  };
+  const phone = "233240000001";
+  const send = (id) => __test.handleUserMessage(env, id
+    ? { from: phone, type: "interactive", interactive: { list_reply: { id } } }
+    : { from: phone, type: "text", text: { body: id } });
+
+  await send("checkout:semester:200:1");
+  let rows = outbound.at(-1).interactive.action.sections[0].rows;
+  assert.ok(rows.some((row) => row.id === "pay:momo"));
+  assert.ok(rows.some((row) => row.id === "promo:enter"));
+
+  await send("promo:enter");
+  await send("SAVE10");
+  assert.equal(userState.promoCodes[0], "SAVE10");
+  rows = outbound.at(-1).interactive.action.sections[0].rows;
+  assert.equal(rows[0].id, "pay:link");
+  assert.match(rows[1].description, /GH₵4\.50/);
+
+  await send("pay:momo");
+  assert.equal(outbound.at(-1).interactive.type, "button");
+  assert.ok(outbound.at(-1).interactive.action.buttons.some((button) =>
+    button.reply.id === "momo:number:whatsapp"
+  ));
+  await send("momo:number:other");
+  await send("+233 24 000 0001");
+  rows = outbound.at(-1).interactive.action.sections[0].rows;
+  assert.deepEqual(rows.map((row) => row.id), [
+    "momo:network:mtn",
+    "momo:network:vod",
+    "momo:network:tgo"
+  ]);
+  await send("momo:network:mtn");
+
+  assert.equal(chargePayload.amount, 450);
+  assert.equal(chargePayload.currency, "GHS");
+  assert.equal(chargePayload.email, "student@example.com");
+  assert.deepEqual(chargePayload.metadata, {
+    wa_id: phone,
+    level: "200",
+    semester: "1"
+  });
+  assert.deepEqual(chargePayload.mobile_money, {
+    phone: "0240000001",
+    provider: "mtn"
+  });
+  assert.ok(batchedStatements.some((statement) =>
+    statement.query.startsWith("INSERT INTO payments") &&
+    statement.values[0] === chargePayload.reference
+  ));
+  assert.match(outbound.at(-1).text.body, /PIN prompt/);
+  assert.equal(userState.awaitingMomoPhone, false);
+
+  await send("pay:link");
+  assert.equal(hostedPayload.callback_url, "https://bot.example/payment/callback");
+  assert.equal(hostedPayload.currency, "GHS");
 });
 
 test("webhook signatures are checked against the exact request bytes", async () => {
@@ -374,6 +687,30 @@ test("Worker health and the administrator bridge fail closed without secrets", a
     body: JSON.stringify({ action: "dashboard", payload: {} })
   }), { DB: {} });
   assert.equal(admin.status, 401);
+});
+
+test("public homepage settings keep the WhatsApp button hidden unless CMS enables it", async () => {
+  for (const [storedValue, expected] of [[null, false], ["1", true], ["0", false]]) {
+    const db = {
+      prepare() {
+        return {
+          bind(key) {
+            return {
+              first: async () => key === "website_whatsapp_cta_enabled" && storedValue !== null
+                ? { value: storedValue }
+                : null
+            };
+          }
+        };
+      }
+    };
+    const response = await worker.fetch(new Request("https://bot.example/public-settings", {
+      headers: { Origin: "https://scode-pq.thevaltiss.com" }
+    }), { DB: db });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://scode-pq.thevaltiss.com");
+    assert.deepEqual(await response.json(), { showWhatsAppButton: expected });
+  }
 });
 
 test("admin pass grants need no supplied reason and record a fixed private audit reason", async () => {

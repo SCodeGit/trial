@@ -106,9 +106,13 @@ Attempt count must be 1-2, timeout 1000-10000 ms, single-answer completion token
 
 The Phase 1 bot runs as a separate Cloudflare Worker with D1. It reads the existing public University of Ghana library in `SCodeGit/trial/University of Ghana(UG)` and sends PDF links from that repository; it does not move or change the current website's files. The Worker builds its paper index from GitHub's repository tree and reads copyable text only from the repository's existing `.ai-cache/<git-blob-sha>.json` files. It never runs live OCR. A Super Admin can mark papers that contain diagrams in the bot admin page.
 
+WhatsApp browsing follows the website's question type → level → semester → programme flow. A programme must be selected before results are shown; programme lists are paginated when needed.
+
 Open **WhatsApp bot controls and student messages** from the administrator section of `cms.html`. The page uses the existing CMS administrator session; contributors continue to see their normal upload page and are rejected by the bot admin API. The Vercel CMS API proxies administrator requests to the Worker using a server-only shared secret.
 
 The admin page controls the bot lock, optional pass lock, checkout, semester and full-level prices, timezone, student-facing messages, optional semester calendar, promo codes, manual user passes, and diagram flags. Turn off **Require a pass to download PDFs** to allow free WhatsApp downloads; search remains free either way. Set both prices independently (for example, GH₵5 per semester and GH₵8 for a full level). A successfully purchased semester pass covers its selected level and semester for four months from payment; a full-level pass covers that level's semesters for one year from payment. Checkout does not depend on calendar dates. Its Premium analytics area reports current premium users and passes, distinct paying users, verified successful payment totals, and recent active members. Revenue figures exclude free promo passes and manual grants; Paystack Dashboard remains authoritative for settlements, refunds, and reconciliation. The calendar remains available for administration and scheduled renewal messages. Phase 1 AI solving is hard-disabled.
+
+At checkout, students can redeem a promo code before paying, use the hosted Paystack checkout link, or choose a direct Ghana Mobile Money charge. Direct Mobile Money collects an email if needed, asks whether to use the WhatsApp number or another Ghana number, then prompts for MTN, Telecel, or AirtelTigo. Paystack's `charge.success` webhook is verified before the pass is activated; the hosted checkout link remains available as a fallback.
 
 ### Local development
 
