@@ -177,6 +177,13 @@ test("GHS and percentage values use integer pesewas and basis points", () => {
   assert.throws(() => __test.parsePercentToBasisPoints("0"), /greater than 0/);
 });
 
+test("timezone validation trims values and defaults blank input to Ghana time", () => {
+  assert.equal(__test.validateTimeZone(" Africa/Accra "), "Africa/Accra");
+  assert.equal(__test.validateTimeZone(""), "Africa/Accra");
+  assert.equal(__test.validateTimeZone("   "), "Africa/Accra");
+  assert.throws(() => __test.validateTimeZone("Ghana"), /valid IANA time zone/);
+});
+
 test("semester selection uses configured fixed dates and chooses the next term during a break", () => {
   const semesters = [
     {

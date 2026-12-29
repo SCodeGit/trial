@@ -282,16 +282,19 @@ function metaAppSecret(env) {
   return env.META_APP_SECRET || env.WHATSAPP_APP_SECRET;
 }
 
+const DEFAULT_TIME_ZONE = "Africa/Accra";
+
 function validateTimeZone(timeZone) {
   if (typeof timeZone !== "string" || timeZone.length > 80) {
     throw new HttpError(400, "Choose a valid time zone.");
   }
+  const normalized = timeZone.trim() || DEFAULT_TIME_ZONE;
   try {
-    new Intl.DateTimeFormat("en", { timeZone }).format(new Date());
+    new Intl.DateTimeFormat("en", { timeZone: normalized }).format(new Date());
   } catch {
     throw new HttpError(400, "Choose a valid IANA time zone.");
   }
-  return timeZone;
+  return normalized;
 }
 
 function localDate(now, timeZone) {
@@ -1771,7 +1774,7 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
         fullLevelPriceGhs: Number.isSafeInteger(fullLevelPrice) && fullLevelPrice >= 100
           ? `${Math.floor(fullLevelPrice / 100)}.${String(fullLevelPrice % 100).padStart(2, "0")}`
           : "",
-        timezone: settings.timezone || "Africa/Accra",
+        timezone: settings.timezone || DEFAULT_TIME_ZONE,
         websiteUrl: settings.website_url || "",
         indexVersion: settings.question_index_version || "",
         indexCount: Number(settings.question_index_count || 0)
@@ -2384,5 +2387,6 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     scorePaperMatch,
     summarizePremiumAnalytics,
     validateDate,
+    validateTimeZone,
     verifyHmac
   };
