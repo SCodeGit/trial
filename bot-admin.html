@@ -660,6 +660,7 @@
             <label class="inline-check"><input id="pass-lock-enabled" type="checkbox"> Require a pass to download PDFs</label>
             <label class="inline-check"><input id="checkout-enabled" type="checkbox"> Paid checkout enabled</label>
             <label class="inline-check"><input id="combine-promos" type="checkbox"> Allow compatible promo codes to combine</label>
+            <label class="inline-check"><input id="whatsapp-cta-enabled" type="checkbox"> Show WhatsApp PDF button on the public website</label>
             <div>
               <label for="pass-price">Semester pass price (GHS)</label>
               <input id="pass-price" inputmode="decimal" placeholder="10.00">
@@ -677,6 +678,7 @@
               <input id="website-url" type="url" placeholder="https://scode-pq.thevaltiss.com/">
             </div>
           </div>
+          <p class="hint">The public WhatsApp button is hidden by default. Enable it here to show it on the website.</p>
 
           <div class="actions">
             <button id="save-settings" type="button">Save settings</button>
@@ -993,6 +995,7 @@
       document.getElementById("pass-lock-enabled").checked = data.settings.passLockEnabled;
       document.getElementById("checkout-enabled").checked = data.settings.checkoutEnabled;
       document.getElementById("combine-promos").checked = data.settings.allowPromoCombinations;
+      document.getElementById("whatsapp-cta-enabled").checked = data.settings.showWhatsAppButton;
       document.getElementById("pass-price").value = data.settings.priceGhs;
       document.getElementById("full-level-price").value = data.settings.fullLevelPriceGhs;
       document.getElementById("default-timezone").value = data.settings.timezone || "Africa/Accra";
@@ -1335,6 +1338,7 @@
         passLockEnabled: document.getElementById("pass-lock-enabled").checked,
         checkoutEnabled: document.getElementById("checkout-enabled").checked,
         allowPromoCombinations: document.getElementById("combine-promos").checked,
+        showWhatsAppButton: document.getElementById("whatsapp-cta-enabled").checked,
         priceGhs: document.getElementById("pass-price").value.trim(),
         fullLevelPriceGhs: document.getElementById("full-level-price").value.trim(),
         timezone: document.getElementById("default-timezone").value.trim() || "Africa/Accra",

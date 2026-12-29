@@ -719,42 +719,150 @@ async function sendCheckoutOptions(env, phone, paper, state) {
   const settings = await loadSettings(env.DB);
   const semesterPrice = Number(settings.price_pesewas);
   const fullLevelPrice = Number(settings.full_level_price_pesewas);
-  if (settings.checkout_enabled !== "1" || !env.PAYSTACK_SECRET_KEY ||
-      !env.PAYMENT_CALLBACK_URL || !Number.isSafeInteger(semesterPrice) || semesterPrice < 100) {
+  if (settings.checkout_enabled !== "1" ||
+      !Number.isSafeInteger(semesterPrice) || semesterPrice < 100) {
     await sendConfigured(env, phone, "registration_closed", {
       website_url: settings.website_url || "https://scode-pq.thevaltiss.com/"
     });
     return;
   }
   state.pendingPurchase = target;
+  state.awaitingPaymentMethod = false;
+  state.awaitingMomoPhone = false;
+  state.awaitingPromoCode = false;
+  delete state.pendingPaymentMethod;
   await saveUserState(env.DB, phone, state);
-  const buttons = [{
-    type: "reply",
-    reply: {
-      id: `checkout:semester:${target.level}:${target.semester}`.slice(0, 256),
-      title: "Semester pass".slice(0, 20)
-    }
+  const rows = [{
+    id: `checkout:semester:${target.level}:${target.semester}`,
+    title: `Level ${target.level} Sem ${target.semester}`,
+    description: `Semester pass · ${formatGhs(semesterPrice)}`
   }];
   if (Number.isSafeInteger(fullLevelPrice) && fullLevelPrice >= 100) {
-    buttons.push({
-      type: "reply",
-      reply: {
-        id: `checkout:level:${target.level}`,
-        title: "Full level".slice(0, 20)
-      }
+    rows.push({
+      id: `checkout:level:${target.level}`,
+      title: `Full Level ${target.level}`,
+      description: `Full-level pass · ${formatGhs(fullLevelPrice)}`
     });
   }
-  const priceOptions = Number.isSafeInteger(fullLevelPrice) && fullLevelPrice >= 100
-    ? `semester pass ${formatGhs(semesterPrice)} or full level ${formatGhs(fullLevelPrice)}`
-    : `semester pass ${formatGhs(semesterPrice)}; full-level checkout is not configured yet`;
+  rows.push({
+    id: "promo:enter",
+    title: "Enter promo code",
+    description: "Redeem a discount or free pass"
+  });
+  await sendWhatsApp(env, phone, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: "Choose a pass to pay for, or enter a promo code first." },
+      action: {
+        button: "Choose an option",
+        sections: [{ title: "Access options", rows }]
+      }
+    }
+  });
+}
+
+async function sendPaymentMethodMenu(env, phone, state) {
+  const target = state.pendingPurchase;
+  const settings = await loadSettings(env.DB);
+  const basePrice = Number(target?.semester === "ALL"
+    ? settings.full_level_price_pesewas
+    : settings.price_pesewas);
+  const codes = Array.isArray(state.promoCodes) ? state.promoCodes : [];
+  const promotion = await calculatePromotions(
+    env.DB,
+    codes,
+    phone,
+    Number.isSafeInteger(basePrice) ? basePrice : 0,
+    settings.allow_promo_combinations === "1"
+  );
+  const amount = formatGhs(promotion.amount);
+  const coverage = target?.semester === "ALL"
+    ? `Full Level ${target.level}`
+    : `Level ${target?.level} Semester ${target?.semester}`;
+  await sendWhatsApp(env, phone, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: `Choose how to pay ${amount} for ${coverage}, or enter a promo code.` },
+      action: {
+        button: "Payment options",
+        sections: [{
+          title: "Payment method",
+          rows: [
+            {
+              id: "pay:link",
+              title: "Pay by checkout link",
+              description: `Secure Paystack link · ${amount}`
+            },
+            {
+              id: "pay:momo",
+              title: "Mobile Money prompt",
+              description: `Approve with MoMo PIN · ${amount}`
+            },
+            {
+              id: "promo:enter",
+              title: "Enter promo code",
+              description: "Redeem a discount or free pass"
+            }
+          ]
+        }]
+      }
+    }
+  });
+}
+
+function normalizeGhanaMobileNumber(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (/^0(?:2\d|5\d)\d{7}$/.test(digits)) return digits;
+  if (/^233(?:2\d|5\d)\d{7}$/.test(digits)) return `0${digits.slice(3)}`;
+  return null;
+}
+
+async function sendMobileMoneyNumberPrompt(env, phone) {
+  const whatsappNumber = normalizeGhanaMobileNumber(phone);
+  const buttons = [];
+  if (whatsappNumber) {
+    buttons.push({
+      type: "reply",
+      reply: { id: "momo:number:whatsapp", title: "Use this number" }
+    });
+  }
+  buttons.push({
+    type: "reply",
+    reply: { id: "momo:number:other", title: "Enter another number" }
+  });
   await sendWhatsApp(env, phone, {
     type: "interactive",
     interactive: {
       type: "button",
       body: {
-        text: `Choose access for Level ${target.level} Semester ${target.semester}: ${priceOptions}.`.slice(0, 1024)
+        text: whatsappNumber
+          ? `Use your WhatsApp number (${whatsappNumber}) for the MoMo prompt, or enter another number.`
+          : "Enter the Ghana mobile-money number to charge."
       },
       action: { buttons }
+    }
+  });
+}
+
+async function sendMobileMoneyNetworkMenu(env, phone) {
+  await sendWhatsApp(env, phone, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: "Choose the network for this mobile-money number." },
+      action: {
+        button: "Choose network",
+        sections: [{
+          title: "Ghana networks",
+          rows: [
+            { id: "momo:network:mtn", title: "MTN Mobile Money" },
+            { id: "momo:network:vod", title: "Telecel Cash" },
+            { id: "momo:network:tgo", title: "AirtelTigo Money" }
+          ]
+        }]
+      }
     }
   });
 }
@@ -1046,7 +1154,11 @@ async function sendRenewalTemplate(env, phone, semester) {
   });
 }
 
-async function startCheckout(env, phone, state, target) {
+async function startCheckout(env, phone, state, target, paymentMethod = "link", mobileMoney = null) {
+  if (!["link", "momo"].includes(paymentMethod)) {
+    throw new HttpError(400, "Choose a valid payment method.");
+  }
+  const directCharge = paymentMethod === "momo";
   const settings = await loadSettings(env.DB);
   if (settings.checkout_enabled !== "1") {
     await sendConfigured(env, phone, "registration_closed", {
@@ -1090,15 +1202,29 @@ async function startCheckout(env, phone, state, target) {
   const codes = Array.isArray(state.promoCodes) ? state.promoCodes : [];
   const reference = `SCPQ-${crypto.randomUUID()}`;
   const promotion = await calculatePromotions(env.DB, codes, phone, price, settings.allow_promo_combinations === "1");
-  if (promotion.amount > 0 && (!env.PAYSTACK_SECRET_KEY || !env.PAYMENT_CALLBACK_URL)) {
+  if (promotion.amount > 0 && (!env.PAYSTACK_SECRET_KEY ||
+      (!directCharge && !env.PAYMENT_CALLBACK_URL))) {
     throw new HttpError(503, "Paystack checkout is not configured yet.");
   }
   const emailForPayment = promotion.amount === 0 ? email || null : email;
   if (promotion.amount > 0 && !emailForPayment) {
     state.awaitingEmail = true;
+    state.pendingPaymentMethod = paymentMethod;
     await saveUserState(env.DB, phone, state);
     await sendConfigured(env, phone, "email_prompt");
     return;
+  }
+  if (promotion.amount > 0 && paymentMethod === "momo" && !mobileMoney) {
+    state.awaitingMomoPhone = true;
+    state.pendingPaymentMethod = "momo";
+    await saveUserState(env.DB, phone, state);
+    await sendMobileMoneyNumberPrompt(env, phone);
+    return;
+  }
+  if (promotion.amount > 0 && directCharge &&
+      (!mobileMoney || !normalizeGhanaMobileNumber(mobileMoney.phone) ||
+       !["mtn", "vod", "tgo"].includes(mobileMoney.provider))) {
+    throw new HttpError(400, "Choose a valid Ghana mobile-money number and network.");
   }
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -1129,13 +1255,19 @@ async function startCheckout(env, phone, state, target) {
     await completePaidPayment(env, reference);
     await notifyPayment(env, reference);
     state.promoCodes = [];
+    state.awaitingEmail = false;
+    state.awaitingMomoPhone = false;
+    state.awaitingPaymentMethod = false;
+    delete state.pendingPaymentMethod;
     await saveUserState(env.DB, phone, state);
     return;
   }
   let paystackResponse;
   let paystackData;
   try {
-    paystackResponse = await fetch("https://api.paystack.co/transaction/initialize", {
+    paystackResponse = await fetch(directCharge
+      ? "https://api.paystack.co/charge"
+      : "https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`,
@@ -1146,15 +1278,50 @@ async function startCheckout(env, phone, state, target) {
         amount: promotion.amount,
         currency: "GHS",
         reference,
-        callback_url: env.PAYMENT_CALLBACK_URL,
-        metadata: { wa_id: phone, level, semester }
+        metadata: { wa_id: phone, level, semester },
+        ...(directCharge
+          ? {
+              mobile_money: {
+                phone: normalizeGhanaMobileNumber(mobileMoney.phone),
+                provider: mobileMoney.provider
+              }
+            }
+          : { callback_url: env.PAYMENT_CALLBACK_URL })
       })
     });
     paystackData = await paystackResponse.json();
   } catch (error) {
     await releasePayment(env.DB, reference, "failed");
-    console.error("Paystack initialization request failed:", error.message);
-    throw new HttpError(502, "Paystack could not start checkout. Please try again.");
+    console.error("Paystack payment request failed:", error.message);
+    throw new HttpError(502, "Paystack could not start payment. Please try again.");
+  }
+  if (directCharge) {
+    const chargeStatus = paystackData?.data?.status;
+    if (!paystackResponse.ok || !paystackData?.status ||
+        paystackData.data?.reference !== reference ||
+        !["pending", "success"].includes(chargeStatus)) {
+      await releasePayment(env.DB, reference, "failed");
+      console.error("Paystack mobile-money charge failed:", paystackResponse.status, reference);
+      throw new HttpError(502, "Paystack could not start the mobile-money payment. Please try again.");
+    }
+    state.promoCodes = [];
+    state.awaitingEmail = false;
+    state.awaitingMomoPhone = false;
+    state.awaitingPaymentMethod = false;
+    delete state.pendingPaymentMethod;
+    await saveUserState(env.DB, phone, state);
+    if (chargeStatus === "success") {
+      const completed = await verifyAndCompletePayment(env, reference);
+      if (!completed) throw new HttpError(502, "Paystack has not confirmed the mobile-money payment yet.");
+      return;
+    }
+    const networkNames = { mtn: "MTN", vod: "Telecel", tgo: "AirtelTigo" };
+    await sendText(
+      env,
+      phone,
+      `Check your phone for the ${networkNames[mobileMoney.provider]} Mobile Money PIN prompt to approve ${formatGhs(promotion.amount)}. Your pass will unlock automatically once Paystack confirms the payment.`
+    );
+    return;
   }
   if (!paystackResponse.ok || !paystackData.status ||
       !paystackData.data || typeof paystackData.data.authorization_url !== "string") {
@@ -1167,6 +1334,8 @@ async function startCheckout(env, phone, state, target) {
   ).bind(paystackData.data.authorization_url, reference).run();
   state.promoCodes = [];
   state.awaitingEmail = false;
+  state.awaitingPaymentMethod = false;
+  delete state.pendingPaymentMethod;
   await saveUserState(env.DB, phone, state);
   await sendConfigured(env, phone, "payment_started", {
     checkout_url: paystackData.data.authorization_url,
@@ -1356,7 +1525,101 @@ async function handleUserMessage(env, message) {
       await sendConfigured(env, phone, "help");
       return;
     }
-    await startCheckout(env, phone, state, target);
+    state.pendingPurchase = target;
+    state.awaitingPaymentMethod = true;
+    await saveUserState(env.DB, phone, state);
+    await sendPaymentMethodMenu(env, phone, state);
+    return;
+  }
+  if (interactiveId && lowered === "pay:link") {
+    if (!state.pendingPurchase) {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    state.awaitingPaymentMethod = false;
+    state.pendingPaymentMethod = "link";
+    await saveUserState(env.DB, phone, state);
+    await startCheckout(env, phone, state, state.pendingPurchase, "link");
+    return;
+  }
+  if (interactiveId && lowered === "pay:momo") {
+    if (!state.pendingPurchase) {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    state.awaitingPaymentMethod = false;
+    state.pendingPaymentMethod = "momo";
+    await saveUserState(env.DB, phone, state);
+    await startCheckout(env, phone, state, state.pendingPurchase, "momo");
+    return;
+  }
+  if (interactiveId && lowered === "momo:number:whatsapp") {
+    if (!state.pendingPurchase || state.pendingPaymentMethod !== "momo") {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    const mobileMoneyPhone = normalizeGhanaMobileNumber(phone);
+    if (!mobileMoneyPhone) {
+      await sendText(env, phone, "Your WhatsApp number is not a Ghana mobile number. Enter a Ghana MoMo number instead.");
+      await sendMobileMoneyNumberPrompt(env, phone);
+      return;
+    }
+    state.mobileMoneyPhone = mobileMoneyPhone;
+    state.awaitingMomoPhone = false;
+    await saveUserState(env.DB, phone, state);
+    await sendMobileMoneyNetworkMenu(env, phone);
+    return;
+  }
+  if (interactiveId && lowered === "momo:number:other") {
+    if (!state.pendingPurchase || state.pendingPaymentMethod !== "momo") {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    state.awaitingMomoPhone = true;
+    await saveUserState(env.DB, phone, state);
+    await sendText(env, phone, "Type the Ghana mobile-money number to charge, for example 0240000001.");
+    return;
+  }
+  if (state.awaitingMomoPhone) {
+    const mobileMoneyPhone = normalizeGhanaMobileNumber(input);
+    if (!mobileMoneyPhone) {
+      await sendText(env, phone, "Enter a valid Ghana mobile number, for example 0240000001 or +233240000001.");
+      return;
+    }
+    state.mobileMoneyPhone = mobileMoneyPhone;
+    state.awaitingMomoPhone = false;
+    await saveUserState(env.DB, phone, state);
+    await sendMobileMoneyNetworkMenu(env, phone);
+    return;
+  }
+  const mobileMoneyNetworkMatch = lowered.match(/^momo:network:(mtn|vod|tgo)$/);
+  if (interactiveId && mobileMoneyNetworkMatch) {
+    if (state.pendingPaymentMethod !== "momo" ||
+        !state.pendingPurchase || !state.mobileMoneyPhone) {
+      await sendMobileMoneyNumberPrompt(env, phone);
+      return;
+    }
+    await startCheckout(env, phone, state, state.pendingPurchase, "momo", {
+      phone: state.mobileMoneyPhone,
+      provider: mobileMoneyNetworkMatch[1]
+    });
+    return;
+  }
+  if (interactiveId && lowered === "promo:enter") {
+    if (!state.pendingPurchase) {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    state.awaitingPromoCode = true;
+    await saveUserState(env.DB, phone, state);
+    await sendText(env, phone, "Enter your promo code. You can also type PROMO followed by the code, or CANCEL.");
+    return;
+  }
+  if (state.awaitingPromoCode && /^cancel$/i.test(input)) {
+    state.awaitingPromoCode = false;
+    await saveUserState(env.DB, phone, state);
+    if (state.awaitingPaymentMethod) await sendPaymentMethodMenu(env, phone, state);
+    else await sendText(env, phone, "Promo code entry cancelled. Choose a pass option when ready.");
     return;
   }
   if (state.awaitingEmail) {
@@ -1368,14 +1631,18 @@ async function handleUserMessage(env, message) {
     await saveUserEmail(env.DB, phone, emailInput);
     state.awaitingEmail = false;
     await saveUserState(env.DB, phone, state);
-    await startCheckout(env, phone, state, state.pendingPurchase);
+    await startCheckout(
+      env, phone, state, state.pendingPurchase,
+      state.pendingPaymentMethod || "link"
+    );
     return;
   }
   const promoMatch = input.match(/^promo(?:\s+(.+))?$/i);
-  if (promoMatch) {
-    const codes = (promoMatch[1] || "").split(/[\s,]+/).map((code) => code.trim().toUpperCase()).filter(Boolean);
+  if (promoMatch || state.awaitingPromoCode) {
+    const codeInput = promoMatch ? promoMatch[1] || "" : input;
+    const codes = codeInput.split(/[\s,]+/).map((code) => code.trim().toUpperCase()).filter(Boolean);
     if (!codes.length) {
-      await sendConfigured(env, phone, "help");
+      await sendText(env, phone, "Enter your promo code, or type CANCEL.");
       return;
     }
     try {
@@ -1390,8 +1657,20 @@ async function handleUserMessage(env, message) {
         settings.allow_promo_combinations === "1"
       );
       state.promoCodes = codes;
+      state.awaitingPromoCode = false;
       await saveUserState(env.DB, phone, state);
       await sendConfigured(env, phone, "promo_applied");
+      if (state.pendingPurchase) {
+        if (state.awaitingPaymentMethod) {
+          await sendPaymentMethodMenu(env, phone, state);
+        } else {
+          const target = state.pendingPurchase;
+          await sendCheckoutOptions(env, phone, {
+            level: `Level ${target.level}`,
+            semester: `Semester ${target.semester}`
+          }, state);
+        }
+      }
     } catch (error) {
       if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
       await sendConfigured(env, phone, "promo_invalid");
@@ -1408,7 +1687,7 @@ async function handleUserMessage(env, message) {
       await sendConfigured(env, phone, "help");
       return;
     }
-    await startCheckout(env, phone, state, target);
+    await startCheckout(env, phone, state, target, "link");
     return;
   }
   const recoveryMatch = input.match(/^recover\s+([A-Za-z0-9_-]{6,100})$/i);
@@ -1559,7 +1838,7 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     let amount = originalAmount;
     for (const promo of promotions) {
       if (promo.discount_type === "percent") {
-        amount = Math.floor(amount * promo.discount_value / 10000);
+        amount = Math.max(0, amount - Math.floor(amount * promo.discount_value / 10000));
       } else if (promo.discount_type === "fixed") {
         amount = Math.max(0, amount - promo.discount_value);
       } else if (promo.discount_type === "free") {
@@ -1962,6 +2241,7 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
         checkoutEnabled: settings.checkout_enabled === "1",
         passLockEnabled: settings.pass_lock_enabled !== "0",
         allowPromoCombinations: settings.allow_promo_combinations === "1",
+        showWhatsAppButton: settings.website_whatsapp_cta_enabled === "1",
         aiSolverEnabled: settings.ai_solver_enabled === "1",
         calendarReady,
         priceGhs: Number.isSafeInteger(price) ? `${Math.floor(price / 100)}.${String(price % 100).padStart(2, "0")}` : "",
@@ -2029,6 +2309,9 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     }
     if ("allowPromoCombinations" in body) {
       entries.push(["allow_promo_combinations", boolField(body.allowPromoCombinations, "Promo combination setting")]);
+    }
+    if ("showWhatsAppButton" in body) {
+      entries.push(["website_whatsapp_cta_enabled", boolField(body.showWhatsAppButton, "Website WhatsApp button")]);
     }
     if ("priceGhs" in body) {
       const price = String(body.priceGhs).trim() === "" ? null : parseGhsToPesewas(body.priceGhs, 100);
@@ -2482,6 +2765,19 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
             paystackConfigured: Boolean(env.PAYSTACK_SECRET_KEY && env.PAYMENT_CALLBACK_URL)
           });
         }
+        if (url.pathname === "/public-settings" && request.method === "GET") {
+          return new Response(JSON.stringify({
+            showWhatsAppButton: (await setting(env.DB, "website_whatsapp_cta_enabled")) === "1"
+          }), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Access-Control-Allow-Origin": "https://scode-pq.thevaltiss.com",
+              "Cache-Control": "no-store",
+              "Vary": "Origin"
+            }
+          });
+        }
         if (url.pathname === "/webhooks/whatsapp" && request.method === "GET") {
           const parameters = url.searchParams;
           const mode = parameters.get("hub.mode");
@@ -2567,6 +2863,7 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     safePdfFilename,
     formatGhs,
     normalizePhone,
+    normalizeGhanaMobileNumber,
     normalizeSearch,
     paginateResults,
     parseDownloadCommand,

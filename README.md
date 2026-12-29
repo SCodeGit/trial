@@ -112,6 +112,8 @@ Open **WhatsApp bot controls and student messages** from the administrator secti
 
 The admin page controls the bot lock, optional pass lock, checkout, semester and full-level prices, timezone, student-facing messages, optional semester calendar, promo codes, manual user passes, and diagram flags. Turn off **Require a pass to download PDFs** to allow free WhatsApp downloads; search remains free either way. Set both prices independently (for example, GH₵5 per semester and GH₵8 for a full level). A successfully purchased semester pass covers its selected level and semester for four months from payment; a full-level pass covers that level's semesters for one year from payment. Checkout does not depend on calendar dates. Its Premium analytics area reports current premium users and passes, distinct paying users, verified successful payment totals, and recent active members. Revenue figures exclude free promo passes and manual grants; Paystack Dashboard remains authoritative for settlements, refunds, and reconciliation. The calendar remains available for administration and scheduled renewal messages. Phase 1 AI solving is hard-disabled.
 
+At checkout, students can redeem a promo code before paying, use the hosted Paystack checkout link, or choose a direct Ghana Mobile Money charge. Direct Mobile Money collects an email if needed, asks whether to use the WhatsApp number or another Ghana number, then prompts for MTN, Telecel, or AirtelTigo. Paystack's `charge.success` webhook is verified before the pass is activated; the hosted checkout link remains available as a fallback.
+
 ### Local development
 
 Install the project's existing Node dependencies, then use two PowerShell windows:
