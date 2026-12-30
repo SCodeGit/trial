@@ -615,9 +615,148 @@ test("AI solver uses OCR once, stores the answer in D1, and sends WhatsApp-safe 
   assert.equal(geminiCalls, 1);
   assert.equal(cachedAnswer, answer);
   const chunks = sentMessages.map((message) => message.text.body);
-  assert.ok(chunks.length >= 3);
+  assert.match(chunks[0], /^Loading Example\.pdf and preparing the solution/);
+  assert.ok(chunks.length >= 4);
   assert.ok(chunks.every((chunk) => chunk.length < 4000));
-  assert.equal(chunks.join(""), answer + answer);
+  assert.equal(chunks.filter((chunk) => !chunk.startsWith("Loading ")).join(""), answer + answer);
+});
+
+test("AI solver sends uncached PDFs to Gemini and saves the generated answer", async (t) => {
+  const paperSha = "a".repeat(40);
+  const answer = "Worked directly from the PDF.";
+  const pdfBytes = new TextEncoder().encode("%PDF-test document");
+  let cachedAnswer = null;
+  let geminiCalls = 0;
+  const sentMessages = [];
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => {
+              if (query.includes("FROM ai_access")) return { 1: 1 };
+              if (query.includes("FROM papers")) {
+                return { path: "papers/example.pdf", name: "Example.pdf", blob_sha: paperSha };
+              }
+              if (query.includes("FROM ai_answers")) {
+                return cachedAnswer ? { answer_text: cachedAnswer, created_at: new Date().toISOString() } : null;
+              }
+              return null;
+            },
+            run: async () => {
+              if (query.startsWith("INSERT OR IGNORE INTO ai_answers")) cachedAnswer = values[2];
+              if (query.startsWith("UPDATE ai_answers")) cachedAnswer = values[0];
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes("/.ai-answers/")) return new Response(null, { status: 404 });
+    if (target.includes("/.ai-cache/")) return new Response(null, { status: 404 });
+    if (target.includes("raw.githubusercontent.com")) {
+      assert.match(target, /\/papers\/example\.pdf$/);
+      return new Response(pdfBytes, { headers: { "Content-Type": "application/pdf" } });
+    }
+    if (target.includes("generativelanguage.googleapis.com")) {
+      geminiCalls += 1;
+      const request = JSON.parse(options.body);
+      assert.equal(request.contents[0].parts[1].inlineData.mimeType, "application/pdf");
+      assert.deepEqual(
+        Buffer.from(request.contents[0].parts[1].inlineData.data, "base64"),
+        Buffer.from(pdfBytes)
+      );
+      return Response.json({ candidates: [{ content: { parts: [{ text: answer }] } }] });
+    }
+    sentMessages.push(JSON.parse(options.body));
+    return new Response(null, { status: 200 });
+  });
+  const env = {
+    DB: db,
+    GEMINI_API_KEY: "test-key",
+    QUESTION_GITHUB_OWNER: "SCodeGit",
+    QUESTION_GITHUB_REPOSITORY: "trial",
+    QUESTION_GITHUB_BRANCH: "main",
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+
+  await __test.handleAiSolve(env, "233240000001", { currentPaperPath: "papers/example.pdf" });
+
+  assert.equal(geminiCalls, 1);
+  assert.equal(cachedAnswer, answer);
+  assert.match(sentMessages[0].text.body, /^Loading Example\.pdf/);
+  assert.equal(sentMessages[1].text.body, answer);
+});
+
+test("full AI chat is restricted to admin or full-package access", async () => {
+  const makeDb = (aiAccess, adminPass) => ({
+    prepare(query) {
+      return {
+        bind() {
+          return { first: async () => query.includes("FROM ai_access")
+            ? aiAccess ? { 1: 1 } : null
+            : adminPass ? { 1: 1 } : null };
+        }
+      };
+    }
+  });
+  const now = new Date("2027-01-01T00:00:00.000Z");
+  assert.equal(await __test.hasFullAiChatAccess(makeDb(true, false), "233240000001", now), true);
+  assert.equal(await __test.hasFullAiChatAccess(makeDb(false, true), "233240000001", now), true);
+  assert.equal(await __test.hasFullAiChatAccess(makeDb(false, false), "233240000001", now), false);
+});
+
+test("full AI chat replies in WhatsApp and persists bounded conversation history", async (t) => {
+  const geminiRequests = [];
+  const sentMessages = [];
+  let savedState = null;
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => query.includes("FROM ai_access") ? { 1: 1 } : null,
+            run: async () => {
+              if (query.startsWith("INSERT INTO user_state")) savedState = JSON.parse(values[1]);
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      geminiRequests.push(JSON.parse(options.body));
+      return Response.json({ candidates: [{ content: { parts: [{ text: `Reply ${geminiRequests.length}` }] } }] });
+    }
+    sentMessages.push(JSON.parse(options.body));
+    return new Response(null, { status: 200 });
+  });
+  const env = {
+    DB: db,
+    GEMINI_API_KEY: "test-key",
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+  const state = {};
+
+  await __test.handleAiChat(env, "233240000001", state, "What is photosynthesis?");
+  await __test.handleAiChat(env, "233240000001", state, "Can you explain it more simply?");
+
+  assert.equal(geminiRequests[1].contents.length, 3);
+  assert.equal(geminiRequests[1].contents[1].role, "model");
+  assert.equal(state.aiChatHistory.length, 4);
+  assert.deepEqual(savedState.aiChatHistory, state.aiChatHistory);
+  assert.deepEqual(sentMessages.filter((message) => message.type === "text").map((message) => message.text.body), [
+    "Loading your AI reply...", "Reply 1", "Loading your AI reply...", "Reply 2"
+  ]);
 });
 
 test("interactive WhatsApp labels are truncated without changing tap IDs", () => {
