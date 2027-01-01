@@ -13,6 +13,13 @@ const MAX_DOCUMENT_TEXT_CHARS = 250000;
 const OCR_PAGE_CONCURRENCY = 2;
 const EXCLUDED_DIRECTORIES = new Set([CACHE_DIRECTORY, ".github", "node_modules", "public-submissions"]);
 
+function shouldAttemptPdf(mode, hasCache, hasFailure) {
+  if (hasCache) return false;
+  if (mode === "new") return !hasFailure;
+  if (mode === "retry") return hasFailure;
+  return mode === "all";
+}
+
 function parseGitTree(output) {
   const entries = [];
   for (const record of output.toString("utf8").split("\0")) {
@@ -246,9 +253,12 @@ async function extractPages(pdfPath) {
   return { pages, pageCount };
 }
 
-async function indexBatch(root, limit) {
+async function indexBatch(root, limit, mode = "new") {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("The batch limit must be between 1 and 100 PDFs.");
+  }
+  if (!["new", "retry", "all"].includes(mode)) {
+    throw new Error("The index mode must be new, retry, or all.");
   }
 
   const cacheDirectory = path.join(root, CACHE_DIRECTORY);
@@ -258,6 +268,7 @@ async function indexBatch(root, limit) {
   let indexed = 0;
   let failed = 0;
   let skippedLarge = 0;
+  let attempted = 0;
 
   for (const pdf of pdfs) {
     const destination = cacheFile(root, pdf.sha);
@@ -266,12 +277,25 @@ async function indexBatch(root, limit) {
       failures.delete(key);
       continue;
     }
+    if (!shouldAttemptPdf(mode, false, failures.has(key))) continue;
 
     const pdfPath = path.join(root, ...pdf.path.split("/"));
     const size = fs.statSync(pdfPath).size;
+    attempted += 1;
     if (size > MAX_PDF_BYTES) {
       console.log(`Skipping ${pdf.path}: file exceeds ${MAX_PDF_BYTES / (1024 * 1024)} MB.`);
+      const previous = failures.get(key);
+      failures.set(key, {
+        name: path.posix.basename(pdf.path),
+        path: pdf.path,
+        sha: pdf.sha,
+        attempts: (previous ? previous.attempts : 0) + 1,
+        lastAttemptAt: new Date().toISOString(),
+        error: `File exceeds the ${MAX_PDF_BYTES / (1024 * 1024)} MB OCR size limit.`
+      });
+      failed += 1;
       skippedLarge += 1;
+      if (attempted >= limit) break;
       continue;
     }
 
@@ -290,6 +314,7 @@ async function indexBatch(root, limit) {
         error: String(error.message || error).slice(0, 2000)
       });
       failed += 1;
+      if (attempted >= limit) break;
       continue;
     }
     const { pages, pageCount } = indexedDocument;
@@ -306,7 +331,7 @@ async function indexBatch(root, limit) {
     failures.delete(key);
     indexed += 1;
     console.log(`Indexed ${pdf.path} (${pageCount} pages, ${pdf.sha}).`);
-    if (indexed >= limit) break;
+    if (attempted >= limit) break;
   }
 
   writeCacheManifest(root, pdfs);
@@ -318,7 +343,7 @@ async function indexBatch(root, limit) {
     }
   }
   writeFailureLog(root, trackedFailures);
-  console.log(`Indexed ${indexed} PDF(s); failed ${failed}; skipped ${skippedLarge} oversized PDF(s); ${trackedFailures.size} failure(s) tracked for retry.`);
+  console.log(`Attempted ${attempted} PDF(s) in ${mode} mode; indexed ${indexed}; failed ${failed}; skipped ${skippedLarge} oversized PDF(s); ${trackedFailures.size} failure(s) tracked for retry.`);
   return indexed;
 }
 
@@ -326,7 +351,8 @@ if (require.main === module) {
   const root = path.resolve(__dirname, "..");
   const limitArgument = process.argv[2] || "20";
   if (!/^\d+$/.test(limitArgument)) throw new Error("Usage: node scripts/index-pdfs.js [limit]");
-  indexBatch(root, Number(limitArgument)).catch((error) => {
+  const mode = process.argv[3] || "new";
+  indexBatch(root, Number(limitArgument), mode).catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });
@@ -337,6 +363,8 @@ module.exports = {
   mapWithConcurrency,
   parseGitTree,
   readFailureLog,
+  shouldAttemptPdf,
+  trackedPdfs,
   writeCacheManifest,
   writeFailureLog
 };

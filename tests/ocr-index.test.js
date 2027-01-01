@@ -20,6 +20,7 @@ test("parses tracked PDFs and excludes cache paths and non-PDF files", () => {
   const output = Buffer.from(
     `100644 blob ${pdfSha}\tUniversity/Program/Paper One.PDF\0` +
     `100644 blob ${otherSha}\t.ai-cache/old.pdf\0` +
+    `100644 blob ${otherSha}\tpublic-submissions/awaiting-review/paper.pdf\0` +
     `100644 blob ${otherSha}\tUniversity/Program/photo.jpg\0`
   );
 

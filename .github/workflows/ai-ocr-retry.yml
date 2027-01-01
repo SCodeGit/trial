@@ -1,0 +1,48 @@
+name: Retry failed past-question OCR
+
+on:
+  schedule:
+    - cron: "0 */8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ai-ocr-cache
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install local OCR tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes poppler-utils tesseract-ocr
+
+      - name: Retry up to 20 failed PDFs
+        run: node scripts/index-pdfs.js 20 retry
+
+      - name: Publish OCR cache and failure report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- .ai-cache
+          if ! git diff --cached --quiet; then
+            git commit -m "Retry failed past-question OCR"
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
