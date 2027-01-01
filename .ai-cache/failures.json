@@ -8,14 +8,6 @@
       "attempts": 3,
       "lastAttemptAt": "2026-12-12T20:10:27.051Z",
       "error": "pdfinfo failed: Syntax Warning: May not be a PDF file (continuing anyway)\nSyntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't read xref table"
-    },
-    {
-      "name": "2024 TEJS 111 oral french.pdf",
-      "path": "University of Ghana(UG)/Level 100/Semester 1/All Programs/2024 TEJS 111 oral french.pdf",
-      "sha": "9c6679a73c74f92c165fd294421a6d1794ca738f",
-      "attempts": 3,
-      "lastAttemptAt": "2026-12-12T20:13:32.276Z",
-      "error": "No readable text was extracted from the PDF."
     }
   ]
 }
