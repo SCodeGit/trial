@@ -135,6 +135,17 @@
     .admin-link-card span { font-weight: 700; }
     .admin-link-card small { color: var(--muted); line-height: 1.45; }
     .admin-link-card strong { grid-column: 2; grid-row: 1 / span 2; color: #10b981; font-size: 1.5rem; }
+    .analytics-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    .analytics-header button { width: auto; }
+    .analytics-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+    .analytics-actions button { width: auto; }
+    .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
+    .analytics-metric { padding: 14px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--status-bg); }
+    .analytics-metric strong { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+    .analytics-metric span { color: var(--muted); font-size: .88rem; }
+    .analytics-list { margin: 10px 0 0; padding: 0; list-style: none; }
+    .analytics-list li { padding: 10px 0; border-top: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+    .analytics-list p { margin: 4px 0 0; }
     :root[data-theme="dark"] .secondary { color: var(--text); background: #1a2940; }
     :root[data-theme="dark"] .secondary:hover:not(:disabled) { color: #fff; background: #2c405e; }
     :root[data-theme="dark"] .status[data-kind="error"] { color: #fecaca; background: #3a1c25; }
@@ -146,6 +157,9 @@
       .brand { align-items: flex-start; }
       .header-actions { align-items: flex-end; flex-direction: column; }
       .file-row, .contributor-list li, .review-submission { align-items: flex-start; flex-direction: column; }
+      .analytics-header { flex-direction: column; }
+      .analytics-header button { width: 100%; }
+      .analytics-actions button { width: 100%; }
       .review-actions button { width: 100%; }
     }
   </style>
@@ -195,14 +209,23 @@
     </section>
 
     <section id="admin-panel" class="card hidden" aria-labelledby="admin-title">
-      <h2 id="admin-title">Administrator · issue contributor invite</h2>
-      <p class="hint">Create a one-use code after confirming who should have access. Send the code privately; it expires in 48 hours.</p>
+      <h2 id="admin-title">CMS access and team</h2>
+      <p class="hint">Create a one-use invite for upload-only access or full CMS administration. Every code expires in 48 hours; full administrators can review submissions and manage invitations.</p>
       <a class="admin-link-card" href="./bot-admin.html">
         <span>WhatsApp Bot Admin</span>
         <small>Manage bot access, pricing, payments, student messages, and the AI paper solver.</small>
         <strong aria-hidden="true">→</strong>
       </a>
-      <button id="issue-invite" type="button">Create invite code</button>
+      <div class="grid">
+        <div>
+          <label for="invite-role">Access to grant</label>
+          <select id="invite-role">
+            <option value="contributor">Upload contributor</option>
+            <option value="admin">Full CMS administrator</option>
+          </select>
+        </div>
+        <div><label aria-hidden="true">Create access</label><button id="issue-invite" type="button">Create one-time invite</button></div>
+      </div>
       <div id="invite-result" class="hidden">
         <label for="invite-output">Share this code privately (shown only once)</label>
         <div class="invite-output">
@@ -210,12 +233,33 @@
           <button id="copy-invite" class="secondary" type="button">Copy code</button>
         </div>
       </div>
-      <h3>Contributor sessions</h3>
-      <p class="hint">Names are self-reported. Older unnamed sessions are not listed, but Clear all signs them out too.</p>
+      <h3>Invited CMS members</h3>
+      <p class="hint">Names are self-reported. Roles are shown so full administrators and upload-only contributors are easy to distinguish.</p>
       <ul id="contributor-list" class="contributor-list"><li class="hint">Loading contributor sessions…</li></ul>
-      <button id="clear-contributors" class="secondary" type="button">Clear all contributor access</button>
-      <p class="hint">Clearing signs out everyone and cancels unused invite codes. You will need to issue new invites.</p>
+      <button id="clear-contributors" class="secondary" type="button">Clear all invited CMS access</button>
+      <p class="hint">This signs out all invited administrators and upload contributors and cancels unused invite codes. The password-based owner account remains active.</p>
       <p id="admin-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="ocr-analytics" class="card hidden" aria-labelledby="ocr-analytics-title">
+      <div class="analytics-header">
+        <div>
+          <h2 id="ocr-analytics-title">OCR and workflow activity</h2>
+          <p class="hint">Live counts from the question repository, plus recent GitHub Actions runs and failure details.</p>
+        </div>
+        <button id="refresh-ocr-analytics" class="secondary" type="button">Refresh analytics</button>
+      </div>
+      <p id="ocr-analytics-status" class="status" role="status" aria-live="polite"></p>
+      <div class="analytics-actions">
+        <button id="dispatch-ocr-new" type="button">Index next batch</button>
+        <button id="dispatch-ocr-retry" class="secondary" type="button">Retry failed batch</button>
+      </div>
+      <div id="ocr-analytics-summary" class="analytics-grid" aria-label="OCR indexing summary"></div>
+      <p id="ocr-analytics-warning" class="hint"></p>
+      <h3>OCR failures</h3>
+      <ul id="ocr-failures" class="analytics-list"><li class="hint">Sign in as administrator to load OCR data.</li></ul>
+      <h3>GitHub Actions runs</h3>
+      <ul id="workflow-runs" class="analytics-list"><li class="hint">Sign in as administrator to load workflow data.</li></ul>
     </section>
 
     <section id="review-inbox" class="card hidden" aria-labelledby="review-title">
@@ -372,6 +416,13 @@
       const accessStatus = document.getElementById("access-status");
       const adminStatus = document.getElementById("admin-status");
       const contributorList = document.getElementById("contributor-list");
+      const ocrAnalytics = document.getElementById("ocr-analytics");
+      const ocrAnalyticsStatus = document.getElementById("ocr-analytics-status");
+      const ocrAnalyticsSummary = document.getElementById("ocr-analytics-summary");
+      const ocrAnalyticsWarning = document.getElementById("ocr-analytics-warning");
+      const ocrFailures = document.getElementById("ocr-failures");
+      const workflowRuns = document.getElementById("workflow-runs");
+      const refreshOcrAnalyticsButton = document.getElementById("refresh-ocr-analytics");
       const structureStatus = document.getElementById("structure-status");
       const uploadStatus = document.getElementById("upload-status");
       const photoStatus = document.getElementById("photo-status");
@@ -690,7 +741,8 @@
           const joined = contributor.createdAt
             ? new Date(contributor.createdAt).toLocaleString()
             : "date unavailable";
-          details.textContent = `${contributor.name} — ${contributor.status}; signed in ${joined}`;
+          const accessName = contributor.role === "admin" ? "Full CMS administrator" : "Upload contributor";
+          details.textContent = `${contributor.name} — ${accessName} — ${contributor.status}; signed in ${joined}`;
           item.append(details);
           if (contributor.status === "active") {
             const revoke = document.createElement("button");
@@ -714,6 +766,120 @@
         contributorList.replaceChildren();
         const result = await cmsRequest("list-contributors", null, "GET");
         displayContributors(result.contributors);
+      }
+
+      function analyticsLink(label, value) {
+        const link = document.createElement("a");
+        link.textContent = label;
+        try {
+          const url = new URL(value);
+          if (url.protocol === "https:" && url.hostname === "github.com") {
+            link.href = url.toString();
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            return link;
+          }
+        } catch {}
+        return document.createTextNode(label);
+      }
+
+      function displayOcrAnalytics(data) {
+        const ocr = data.ocr || {};
+        const metrics = [
+          [ocr.totalPdfs, "PDFs in repository"],
+          [ocr.cachedPdfs, "OCR cached"],
+          [ocr.uncachedPdfs, "Awaiting OCR"],
+          [`${ocr.cachePercent || 0}%`, "Repository coverage"]
+        ];
+        ocrAnalyticsSummary.replaceChildren();
+        metrics.forEach(([value, label]) => {
+          const item = document.createElement("div");
+          item.className = "analytics-metric";
+          const amount = document.createElement("strong");
+          amount.textContent = Number.isFinite(value) ? new Intl.NumberFormat().format(value) : String(value ?? "—");
+          const caption = document.createElement("span");
+          caption.textContent = label;
+          item.append(amount, caption);
+          ocrAnalyticsSummary.append(item);
+        });
+        ocrAnalyticsWarning.textContent = ocr.treeTruncated
+          ? "GitHub truncated the repository file listing; counts may be incomplete."
+          : `Last checked ${data.updatedAt ? new Date(data.updatedAt).toLocaleString() : "just now"}.`;
+
+        ocrFailures.replaceChildren();
+        if (!Array.isArray(ocr.failures) || ocr.failures.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "hint";
+          empty.textContent = ocr.failureCount ? `${ocr.failureCount} failures recorded, but details could not be loaded.` : "No OCR failures are recorded.";
+          ocrFailures.append(empty);
+        } else {
+          ocr.failures.forEach((failure) => {
+            const item = document.createElement("li");
+            const name = document.createElement("strong");
+            name.textContent = failure.name || failure.path || "Unknown PDF";
+            const detail = document.createElement("p");
+            detail.textContent = `${failure.attempts || 0} attempt(s) · ${failure.error || "No error details"}`;
+            item.append(name, detail);
+            ocrFailures.append(item);
+          });
+        }
+
+        workflowRuns.replaceChildren();
+        const workflows = Array.isArray(data.workflows) ? data.workflows : [];
+        const runs = workflows.flatMap((workflow) => (workflow.runs || []).map((run) => ({ workflow, run })));
+        if (runs.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "hint";
+          empty.textContent = workflows.length
+            ? workflows.map((workflow) => `${workflow.name}: ${workflow.state || workflow.error || "no recent runs"}`).join("; ")
+            : data.workflowAccessError || "No workflow runs were returned.";
+          workflowRuns.append(empty);
+        } else {
+          runs.forEach(({ workflow, run }) => {
+            const item = document.createElement("li");
+            const heading = document.createElement("strong");
+            heading.append(analyticsLink(`${workflow.name} · Run #${run.runNumber}`, run.url));
+            const detail = document.createElement("p");
+            const state = run.conclusion || run.status || "unknown";
+            const date = run.createdAt ? new Date(run.createdAt).toLocaleString() : "date unavailable";
+            const duration = Number.isFinite(run.durationSeconds) ? ` · ${Math.floor(run.durationSeconds / 60)}m ${run.durationSeconds % 60}s` : "";
+            detail.textContent = `${state} · ${run.event || "event unavailable"} · ${date}${duration}`;
+            item.append(heading, detail);
+            (run.jobs || []).forEach((job) => {
+              const failedSteps = (job.steps || []).map((step) => step.name);
+              if (job.conclusion && job.conclusion !== "success" && job.conclusion !== "skipped") {
+                const failure = document.createElement("p");
+                failure.textContent = `${job.name}: ${failedSteps.length ? failedSteps.join(", ") : job.conclusion}`;
+                item.append(failure);
+              }
+            });
+            workflowRuns.append(item);
+          });
+        }
+      }
+
+      async function loadOcrAnalytics() {
+        refreshOcrAnalyticsButton.disabled = true;
+        setStatus(ocrAnalyticsStatus, "Loading repository OCR and workflow data…");
+        try {
+          const result = await cmsRequest("github-ai-analytics", null, "GET");
+          displayOcrAnalytics(result);
+          setStatus(ocrAnalyticsStatus, "Analytics refreshed.", "success");
+        } catch (error) {
+          setStatus(ocrAnalyticsStatus, error.message, "error");
+        } finally {
+          refreshOcrAnalyticsButton.disabled = false;
+        }
+      }
+
+      async function dispatchOcrWorkflow(mode) {
+        setStatus(ocrAnalyticsStatus, mode === "retry" ? "Queueing failed OCR retries…" : "Queueing the next OCR batch…");
+        try {
+          const result = await cmsRequest("dispatch-ocr-workflow", { mode });
+          setStatus(ocrAnalyticsStatus, result.message || "OCR workflow queued.", "success");
+        } catch (error) {
+          setStatus(ocrAnalyticsStatus, error.message, "error");
+        }
       }
 
       function displayPublicSubmissions(submissions) {
@@ -937,6 +1103,7 @@
             ? `Signed in as ${contributorName}. Uploads are published immediately; you can rename your own PDFs.`
             : "Contributor session active. Uploads are published immediately; ask the administrator for a fresh invite to use named session features.";
         adminPanel.classList.toggle("hidden", role !== "admin");
+        ocrAnalytics.classList.toggle("hidden", role !== "admin");
         reviewInbox.classList.toggle("hidden", role !== "admin");
         adminPdfNote.classList.toggle("hidden", role !== "admin");
         workspace.classList.remove("hidden");
@@ -945,6 +1112,7 @@
         loadFolders(0);
         if (role === "admin") {
           loadContributors().catch((error) => setStatus(adminStatus, error.message, "error"));
+          loadOcrAnalytics();
           loadPublicSubmissions(0).catch((error) => setStatus(reviewInboxStatus, error.message, "error"));
         }
       }
@@ -984,10 +1152,12 @@
       async function issueInvite() {
         setStatus(adminStatus, "Creating a one-time invite…");
         try {
-          const result = await cmsRequest("create-invite", {});
+          const roleToGrant = document.getElementById("invite-role").value;
+          const result = await cmsRequest("create-invite", { role: roleToGrant });
           document.getElementById("invite-output").value = result.code;
           document.getElementById("invite-result").classList.remove("hidden");
-          setStatus(adminStatus, `Invite created. It expires at ${new Date(result.expiresAt).toLocaleString()}. The contributor will enter their name when redeeming it; share the code privately.`, "success");
+          const accessName = roleToGrant === "admin" ? "Full CMS administrator" : "Upload contributor";
+          setStatus(adminStatus, `${accessName} invite created. It expires at ${new Date(result.expiresAt).toLocaleString()}. Share the one-time code privately.`, "success");
         } catch (error) {
           setStatus(adminStatus, error.message, "error");
         }
@@ -1448,6 +1618,9 @@
       document.getElementById("invite-form").addEventListener("submit", signInWithInvite);
       document.getElementById("admin-login-form").addEventListener("submit", signInAdmin);
       document.getElementById("issue-invite").addEventListener("click", issueInvite);
+      refreshOcrAnalyticsButton.addEventListener("click", loadOcrAnalytics);
+      document.getElementById("dispatch-ocr-new").addEventListener("click", () => dispatchOcrWorkflow("new"));
+      document.getElementById("dispatch-ocr-retry").addEventListener("click", () => dispatchOcrWorkflow("retry"));
       document.getElementById("clear-contributors").addEventListener("click", clearContributors);
       document.getElementById("logout").addEventListener("click", signOut);
       document.getElementById("create-folder").addEventListener("click", createFolder);

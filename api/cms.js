@@ -248,6 +248,104 @@ async function githubApiRequest(path, method, body) {
   return data;
 }
 
+async function githubReadApi(path) {
+  return githubApiRequest(path, "GET");
+}
+
+async function readGithubWorkflowAnalytics() {
+  const repoPath = `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}`;
+  const [tree, failuresResult, workflowsResult] = await Promise.all([
+    githubReadApi(`${repoPath}/git/trees/${encodeURIComponent(BRANCH)}?recursive=1`),
+    githubReadApi(`${repoPath}/contents/.ai-cache/failures.json?ref=${encodeURIComponent(BRANCH)}`)
+      .catch((error) => error.status === 404 ? null : Promise.reject(error)),
+    githubReadApi(`${repoPath}/actions/workflows?per_page=100`)
+      .catch((error) => ({ error: error.message, workflows: [] }))
+  ]);
+  const entries = Array.isArray(tree.tree) ? tree.tree : [];
+  const pdfs = entries.filter((entry) => entry.type === "blob" && entry.path.toLowerCase().endsWith(".pdf") &&
+    !entry.path.split("/").some((part) => [".ai-cache", ".github", "node_modules", "public-submissions"].includes(part)));
+  const cacheShas = new Set(entries
+    .filter((entry) => entry.type === "blob" && /^\.ai-cache\/[a-f0-9]{40}\.json$/.test(entry.path))
+    .map((entry) => entry.path.slice(".ai-cache/".length, -".json".length)));
+  let failures = [];
+  if (failuresResult && typeof failuresResult.content === "string") {
+    try {
+      const parsed = JSON.parse(Buffer.from(failuresResult.content.replace(/\s/g, ""), "base64").toString("utf8"));
+      failures = Array.isArray(parsed.failures) ? parsed.failures : [];
+    } catch {
+      failures = [];
+    }
+  }
+  const workflows = Array.isArray(workflowsResult.workflows) ? workflowsResult.workflows.slice() : [];
+  const listedPaths = new Set(workflows.map((workflow) => workflow.path));
+  for (const fileName of ["ai-ocr-index.yml", "ai-ocr-retry.yml"]) {
+    const path = `.github/workflows/${fileName}`;
+    if (listedPaths.has(path)) continue;
+    try {
+      workflows.push(await githubReadApi(`${repoPath}/actions/workflows/${encodeURIComponent(fileName)}`));
+    } catch (error) {
+      workflows.push({
+        id: fileName,
+        name: fileName === "ai-ocr-index.yml" ? "Index past-question PDFs" : "Retry failed past-question OCR",
+        path,
+        state: error.status === 404 ? "deleted" : "unavailable",
+        html_url: `https://github.com/${OWNER}/${REPOSITORY}/actions/workflows/${fileName}`
+      });
+    }
+  }
+  const workflowDetails = await mapWithConcurrency(workflows, 3, async (workflow) => {
+    try {
+      const runData = await githubReadApi(`${repoPath}/actions/workflows/${encodeURIComponent(workflow.id)}/runs?per_page=5`);
+      const runs = await mapWithConcurrency(Array.isArray(runData.workflow_runs) ? runData.workflow_runs : [], 3, async (run) => {
+        let jobs = [];
+        try {
+          const jobData = await githubReadApi(`${repoPath}/actions/runs/${encodeURIComponent(run.id)}/jobs?per_page=100`);
+          jobs = (Array.isArray(jobData.jobs) ? jobData.jobs : []).map((job) => ({
+            name: job.name,
+            conclusion: job.conclusion,
+            steps: (Array.isArray(job.steps) ? job.steps : [])
+              .filter((step) => ["failure", "cancelled", "timed_out", "action_required"].includes(step.conclusion))
+              .map((step) => ({ name: step.name, conclusion: step.conclusion }))
+          }));
+        } catch (error) {
+          jobs = [{ name: "Job details unavailable", conclusion: "unknown", error: error.message }];
+        }
+        const started = Date.parse(run.run_started_at || run.created_at);
+        const ended = Date.parse(run.updated_at || run.created_at);
+        return {
+          runNumber: run.run_number, event: run.event, status: run.status, conclusion: run.conclusion,
+          branch: run.head_branch, commitMessage: run.head_commit?.message || "", createdAt: run.created_at,
+          updatedAt: run.updated_at,
+          durationSeconds: Number.isFinite(started) && Number.isFinite(ended) ? Math.max(0, Math.round((ended - started) / 1000)) : null,
+          url: run.html_url, jobs
+        };
+      });
+      return { id: workflow.id, name: workflow.name, path: workflow.path, state: workflow.state, url: workflow.html_url, runs };
+    } catch (error) {
+      return { id: workflow.id, name: workflow.name, path: workflow.path, state: workflow.state, url: workflow.html_url, error: error.message, runs: [] };
+    }
+  });
+  return {
+    repository: `${OWNER}/${REPOSITORY}`,
+    branch: BRANCH,
+    updatedAt: new Date().toISOString(),
+    ocr: {
+      totalPdfs: pdfs.length,
+      cachedPdfs: pdfs.filter((pdf) => cacheShas.has(pdf.sha)).length,
+      uncachedPdfs: Math.max(0, pdfs.length - pdfs.filter((pdf) => cacheShas.has(pdf.sha)).length),
+      cachePercent: pdfs.length ? Math.round(pdfs.filter((pdf) => cacheShas.has(pdf.sha)).length / pdfs.length * 1000) / 10 : 0,
+      failureCount: failures.length,
+      failures: failures.slice(0, 20).map((failure) => ({
+        name: failure.name, path: failure.path, attempts: failure.attempts,
+        lastAttemptAt: failure.lastAttemptAt, error: String(failure.error || "Unknown OCR error").slice(0, 500)
+      })),
+      treeTruncated: Boolean(tree.truncated)
+    },
+    workflowAccessError: workflowsResult.error || null,
+    workflows: workflowDetails
+  };
+}
+
 async function readInvites() {
   try {
     const file = await githubRequest(INVITE_FILE, "GET");
@@ -327,17 +425,21 @@ function normalizeContributorName(value) {
 
 async function activeSession(req) {
   const session = readSession(req);
-  if (!session || session.role !== "contributor") return session;
+  if (!session) return null;
+  if (!session.sessionId) return session;
   const { invites, contributorsRevokedBefore } = await readInvites();
   const revokedBefore = Date.parse(contributorsRevokedBefore);
-  const issuedAt = session.expiresAt - SESSION_MAX_AGE * 1000;
+  const maxAge = session.role === "admin" ? ADMIN_MAX_AGE : SESSION_MAX_AGE;
+  const issuedAt = session.expiresAt - maxAge * 1000;
   if (Number.isFinite(revokedBefore) && issuedAt <= revokedBefore) return null;
-  if (!session.sessionId) return session;
   const invitation = invites.find((item) => item.sessionId === session.sessionId);
   const expiresAt = Date.parse(invitation && invitation.sessionExpiresAt);
   if (!invitation || invitation.revokedAt || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
     return null;
   }
+  const invitedRole = invitation.role === "admin" ? "admin" : "contributor";
+  if (session.role !== invitedRole) return null;
+  if (session.role === "admin") return session;
   return {
     ...session,
     contributorName: decryptContributorName(invitation.encryptedName, invitation.id)
@@ -718,12 +820,26 @@ async function validateUploadFolder(programPath, category, fileName) {
 }
 
 async function handleAction(req, res, action) {
+  const presentedSession = readSession(req);
+  if (presentedSession?.sessionId && !(await activeSession(req))) {
+    return respond(res, 401, { error: "This invited CMS session has expired or been revoked. Sign in again with a valid invite." });
+  }
   if (req.method === "GET" && action === "session") {
     const session = await activeSession(req);
     return respond(res, 200, {
       role: session ? session.role : null,
       name: session && session.role === "contributor" ? session.contributorName || null : null
     });
+  }
+
+  if (req.method === "GET" && action === "github-ai-analytics") {
+    requireRole(readSession(req), "admin");
+    try {
+      return respond(res, 200, await readGithubWorkflowAnalytics());
+    } catch (error) {
+      console.error("GitHub OCR analytics request failed:", error.message);
+      return respond(res, error.status || 502, { error: error.message || "Could not load GitHub workflow analytics." });
+    }
   }
 
   if (req.method === "GET" && action === "list-contributors") {
@@ -737,6 +853,7 @@ async function handleAction(req, res, action) {
       return {
         id: invite.id,
         name: decryptContributorName(invite.encryptedName, invite.id),
+        role: invite.role === "admin" ? "admin" : "contributor",
         createdAt: invite.usedAt,
         status
       };
@@ -836,6 +953,35 @@ async function handleAction(req, res, action) {
   }
 
 
+  if (action === "dispatch-ocr-workflow") {
+    requireRole(readSession(req), "admin");
+    const workflow = body.mode === "retry" ? "ai-ocr-retry.yml" :
+      body.mode === "new" ? "ai-ocr-index.yml" : null;
+    if (!workflow) return respond(res, 400, { error: "Choose new OCR or retry failed OCR." });
+    const repoPath = `/repos/${encodeURIComponent(OWNER)}/${encodeURIComponent(REPOSITORY)}`;
+    try {
+      await githubApiRequest(
+        `${repoPath}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
+        "POST",
+        { ref: BRANCH }
+      );
+      return respond(res, 202, {
+        queued: true,
+        workflow,
+        message: workflow === "ai-ocr-index.yml"
+          ? "A batch for up to 20 new or changed PDFs has been queued."
+          : "A retry batch for up to 20 failed PDFs has been queued."
+      });
+    } catch (error) {
+      console.error("GitHub OCR workflow dispatch failed:", error.message);
+      return respond(res, error.status || 502, {
+        error: error.status === 404
+          ? "GitHub could not find this workflow. Restore the OCR workflow files to main before starting a batch."
+          : error.message || "Could not start the OCR workflow."
+      });
+    }
+  }
+
   if (action === "admin-login") {
     const password = process.env.CMS_ADMIN_PASSWORD;
     if (!password) throw new Error("The site administrator must configure CMS_ADMIN_PASSWORD on the hosting service.");
@@ -853,6 +999,10 @@ async function handleAction(req, res, action) {
 
   if (action === "create-invite") {
     requireRole(readSession(req), "admin");
+    const role = body.role === undefined || body.role === "contributor" ? "contributor" : body.role;
+    if (!["contributor", "admin"].includes(role)) {
+      return respond(res, 400, { error: "Choose Upload contributor or Full CMS administrator." });
+    }
     const pepper = invitePepper();
     const { invites, sha, contributorsRevokedBefore } = await readInvites();
     const now = new Date();
@@ -860,6 +1010,7 @@ async function handleAction(req, res, action) {
     invites.push({
       id: crypto.randomUUID(),
       hash: hmac(pepper, code),
+      role,
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString(),
       usedAt: null
@@ -889,8 +1040,9 @@ async function handleAction(req, res, action) {
     invite.revokedAt = null;
     invite.usedAt = new Date().toISOString();
     await writeInvites(invites, sha, contributorsRevokedBefore);
-    setSession(res, "contributor", sessionId);
-    return respond(res, 200, { role: "contributor", name: contributorName });
+    const role = invite.role === "admin" ? "admin" : "contributor";
+    setSession(res, role, sessionId);
+    return respond(res, 200, { role, name: contributorName });
   }
 
   if (action === "revoke-contributor") {
