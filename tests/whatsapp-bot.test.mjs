@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { webcrypto } from "node:crypto";
+import { createRequire } from "node:module";
 import worker, { __test } from "../cloudflare/whatsapp-bot/src/index.mjs";
+
+const requireWorkerDependency = createRequire(
+  new URL("../cloudflare/whatsapp-bot/package.json", import.meta.url)
+);
+const { PDFDocument } = requireWorkerDependency("pdf-lib");
 
 test("search normalization accepts the blueprint's common abbreviations", () => {
   assert.equal(
@@ -506,7 +512,7 @@ test("I paid verifies the latest pending Paystack transaction", async (t) => {
     /AI Paper Solver access is active/.test(message.text.body)));
 });
 
-test("AI solver refuses free-form questions and papers without an indexed OCR hash", async (t) => {
+test("AI PDF solving requires a selected indexed paper with OCR data", async (t) => {
   const sent = [];
   const settings = [{ key: "bot_enabled", value: "1" }];
   const db = {
@@ -1221,4 +1227,190 @@ test("WhatsApp webhook accepts META_APP_SECRET for signed callbacks", async () =
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { received: true });
   assert.equal(tasks.length, 0);
+});
+
+test("download control switches default to enabled limits and individual PDFs", () => {
+  assert.equal(__test.downloadLimitsEnabled({}), true);
+  assert.equal(__test.downloadLimitsEnabled({ download_limits_enabled: "0" }), false);
+  assert.equal(__test.bulkPdfMergingEnabled({}), false);
+  assert.equal(__test.bulkPdfMergingEnabled({ bulk_merge_enabled: "1" }), true);
+  assert.equal(__test.whatsappLocalDay(new Date("2027-01-02T23:30:00.000Z")), "2027-01-02");
+});
+
+test("download-limit toggle bypasses the free daily quota check", async () => {
+  let queried = false;
+  const db = {
+    prepare() {
+      return {
+        bind() {
+          return {
+            first: async () => {
+              queried = true;
+              return { count: 3 };
+            }
+          };
+        }
+      };
+    }
+  };
+  const papers = [{ path: "paper.pdf" }];
+  assert.equal(await __test.checkDownloadLimit(db, "233240000001", papers, [false], {
+    enabled: false
+  }), "");
+  assert.equal(queried, false);
+  assert.equal(await __test.checkDownloadLimit(db, "233240000001", papers, [false], {
+    enabled: true
+  }), "free-daily");
+});
+
+test("premium resend limits are enforced per paper and per bulk day", async () => {
+  const db = {
+    prepare(query) {
+      return {
+        bind() {
+          return {
+            first: async () => ({ count: query.includes("is_bulk = 1") ? 1 : 3 })
+          };
+        }
+      };
+    }
+  };
+  const papers = [{ path: "paper.pdf" }];
+  assert.equal(await __test.checkDownloadLimit(db, "233240000001", papers, [true], {
+    enabled: true,
+    isResend: true,
+    isBulk: false
+  }), "premium-single-resend");
+  assert.equal(await __test.checkDownloadLimit(db, "233240000001", papers, [true], {
+    enabled: true,
+    isResend: true,
+    isBulk: true
+  }), "premium-bulk-resend");
+});
+
+test("paper send locks reject duplicate concurrent sends for the same student", async () => {
+  const owners = new Set();
+  const db = {
+    prepare(query) {
+      return {
+        bind(phone, requestKey) {
+          return {
+            run: async () => {
+              const key = `${phone}:${requestKey}`;
+              if (query.startsWith("DELETE")) {
+                owners.delete(key);
+                return { meta: { changes: 1 } };
+              }
+              if (owners.has(key)) return { meta: { changes: 0 } };
+              owners.add(key);
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  assert.equal(await __test.claimPaperSendLock(db, "233240000001", "paper.pdf"), true);
+  assert.equal(await __test.claimPaperSendLock(db, "233240000001", "paper.pdf"), false);
+  await db.prepare("DELETE FROM whatsapp_send_locks").bind("233240000001", "paper.pdf").run();
+  assert.equal(await __test.claimPaperSendLock(db, "233240000001", "paper.pdf"), true);
+});
+
+test("eligible students can use AI chat for general questions", async (t) => {
+  const sentMessages = [];
+  const db = {
+    prepare(query) {
+      return {
+        bind() {
+          return {
+            first: async () => query.includes("FROM ai_access") ? { 1: 1 } : null
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      const request = JSON.parse(options.body);
+      assert.equal(request.contents[0].parts[0].text, "Explain how rainbows form.");
+      return Response.json({ candidates: [{ content: { parts: [{ text: "A rainbow forms when light refracts, reflects, and disperses in water droplets." }] } }] });
+    }
+    sentMessages.push(JSON.parse(options.body));
+    return new Response(null, { status: 200 });
+  });
+  const handled = await __test.handleAiChat({
+    DB: db,
+    GEMINI_API_KEY: "test-key",
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  }, "233240000001", "Explain how rainbows form.");
+  assert.equal(handled, true);
+  assert.equal(sentMessages[0].text.body, "A rainbow forms when light refracts, reflects, and disperses in water droplets.");
+});
+
+test("bulk PDF media is uploaded once and reused from cache", async (t) => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const pdfBytes = await pdf.save();
+  const sentMessages = [];
+  let cachedMedia = null;
+  let uploads = 0;
+  const db = {
+    prepare(query) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => {
+              if (query.includes("FROM settings")) return { value: "0" };
+              if (query.includes("FROM whatsapp_media_cache")) {
+                return cachedMedia?.cache_key === values[0] ? cachedMedia : null;
+              }
+              return null;
+            },
+            run: async () => {
+              if (query.includes("INSERT OR REPLACE INTO whatsapp_media_cache")) {
+                cachedMedia = {
+                  cache_key: values[0],
+                  media_id: values[1],
+                  file_name: values[2]
+                };
+              }
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith("/media")) {
+      uploads += 1;
+      assert.ok(options.body instanceof FormData);
+      return Response.json({ id: "media-123" });
+    }
+    if (target.endsWith("/messages")) {
+      sentMessages.push(JSON.parse(options.body));
+      return new Response(null, { status: 200 });
+    }
+    return new Response(pdfBytes, { status: 200 });
+  });
+  const env = {
+    DB: db,
+    WEBHOOK_URL: "https://bot.example/webhooks/whatsapp",
+    WHATSAPP_ACCESS_TOKEN: "token",
+    WHATSAPP_PHONE_NUMBER_ID: "phone-id",
+    WHATSAPP_API_VERSION: "v22.0"
+  };
+  const papers = [
+    { path: "papers/one.pdf", name: "One.pdf", blob_sha: "one-sha" },
+    { path: "papers/two.pdf", name: "Two.pdf", blob_sha: "two-sha" }
+  ];
+  await __test.sendBulkPapersPdf(env, "233240000001", papers);
+  await __test.sendBulkPapersPdf(env, "233240000001", papers);
+
+  assert.equal(uploads, 1);
+  assert.equal(sentMessages.length, 2);
+  assert.ok(sentMessages.every((message) => message.document.id === "media-123"));
 });

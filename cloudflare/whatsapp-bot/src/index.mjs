@@ -1,3 +1,5 @@
+import { PDFDocument } from "pdf-lib";
+
 const MESSAGE_KEYS = [
   "welcome",
   "help",
@@ -877,6 +879,18 @@ async function hasPassForPaper(db, phone, paper, now = new Date()) {
   ));
 }
 
+async function hasActivePassForPaper(db, phone, paper, now = new Date()) {
+  const target = paperPassTarget(paper);
+  if (!target) return false;
+  return Boolean(await first(db,
+    `SELECT 1 FROM passes
+     WHERE wa_id = ? AND level = ? AND (semester = ? OR semester = 'ALL')
+       AND status = 'active' AND expires_at >= ?
+     LIMIT 1`,
+    phone, target.level, target.semester, now.toISOString()
+  ));
+}
+
 async function canUseAiSolver(env, waId, now = new Date()) {
   const nowIso = now.toISOString();
   if (await first(env.DB,
@@ -1231,6 +1245,56 @@ async function sendPaperPdf(env, phone, paper) {
   });
 }
 
+async function sendBulkPapersPdf(env, phone, papers) {
+  const cacheKey = `bulk:${papers.map((paper) => paper.blob_sha || paper.path).join(":")}`;
+  const cached = await first(env.DB,
+    "SELECT media_id, file_name FROM whatsapp_media_cache WHERE cache_key = ?",
+    cacheKey
+  );
+  let mediaId = cached?.media_id;
+  const fileName = cached?.file_name || "past-questions-bulk.pdf";
+  if (!mediaId) {
+    const merged = await PDFDocument.create();
+    for (const paper of papers) {
+      const response = await fetch(await paperDownloadUrl(env, paper, phone));
+      if (!response.ok) throw new HttpError(502, `Could not load ${paper.name} for the bulk PDF.`);
+      const source = await PDFDocument.load(await response.arrayBuffer());
+      const pages = await merged.copyPages(source, source.getPageIndices());
+      pages.forEach((page) => merged.addPage(page));
+    }
+    const file = new Blob([await merged.save()], { type: "application/pdf" });
+    const form = new FormData();
+    form.set("messaging_product", "whatsapp");
+    form.set("file", file, fileName);
+    const response = await fetch(
+      `https://graph.facebook.com/${encodeURIComponent(env.WHATSAPP_API_VERSION)}/${encodeURIComponent(env.WHATSAPP_PHONE_NUMBER_ID)}/media`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}` },
+        body: form
+      }
+    );
+    const result = await response.json();
+    if (!response.ok || typeof result?.id !== "string") {
+      throw new HttpError(502, "WhatsApp could not prepare the bulk PDF.");
+    }
+    mediaId = result.id;
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO whatsapp_media_cache
+       (cache_key, media_id, file_name, created_at, last_used_at)
+       VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+    ).bind(cacheKey, mediaId, fileName).run();
+  } else {
+    await env.DB.prepare(
+      "UPDATE whatsapp_media_cache SET last_used_at = CURRENT_TIMESTAMP WHERE cache_key = ?"
+    ).bind(cacheKey).run();
+  }
+  await sendWhatsApp(env, phone, {
+    type: "document",
+    document: { id: mediaId, filename: fileName, caption: `${papers.length} past-question papers` }
+  });
+}
+
 async function sendPaperText(env, phone, paper) {
   const cacheUrl = `https://raw.githubusercontent.com/${encodeURIComponent(env.QUESTION_GITHUB_OWNER)}/${encodeURIComponent(env.QUESTION_GITHUB_REPOSITORY)}/${encodeURIComponent(env.QUESTION_GITHUB_BRANCH)}/.ai-cache/${encodeURIComponent(paper.blob_sha)}.json`;
   const response = await fetch(cacheUrl);
@@ -1580,7 +1644,155 @@ async function handleAiSolve(env, phone, state, questionNumber = null) {
   await sendText(env, phone, stored?.answer_text || answerText);
 }
 
-async function downloadPapers(env, phone, state, positions) {
+async function handleAiChat(env, phone, input) {
+  const access = await canUseAiSolver(env, phone);
+  if (access === "blocked") return false;
+  if (access === "paywall") {
+    await sendAiPaywallPrompt(env, phone);
+    return true;
+  }
+  if (!env.GEMINI_API_KEY) {
+    await sendText(env, phone, "The AI assistant is not configured yet. Please try again later.");
+    return true;
+  }
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: input }] }],
+          generationConfig: { temperature: 0.6, maxOutputTokens: 2048 }
+        })
+      }
+    );
+    const result = await response.json();
+    const answer = result?.candidates?.[0]?.content?.parts
+      ?.map((part) => typeof part.text === "string" ? part.text : "")
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+    if (!response.ok || !answer) {
+      console.error("Gemini chat request failed:", response.status);
+      await sendText(env, phone, "I could not answer that right now. Please try again.");
+      return true;
+    }
+    await sendText(env, phone, answer);
+  } catch (error) {
+    console.error("Gemini chat request failed:", error.message);
+    await sendText(env, phone, "I could not answer that right now. Please try again.");
+  }
+  return true;
+}
+
+function whatsappLocalDay(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Accra",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function downloadLimitsEnabled(settings) {
+  return settings.download_limits_enabled !== "0";
+}
+
+function bulkPdfMergingEnabled(settings) {
+  return settings.bulk_merge_enabled === "1";
+}
+
+async function recordPaperDownload(db, phone, paper, options = {}, now = new Date()) {
+  const eventType = options.isResend ? "resend" : "new";
+  await db.prepare(
+    `INSERT INTO whatsapp_download_history
+     (wa_id, pdf_id, first_downloaded_at, last_downloaded_at, download_count, resend_count)
+     VALUES (?, ?, ?, ?, 1, ?)
+     ON CONFLICT(wa_id, pdf_id) DO UPDATE SET
+       last_downloaded_at = excluded.last_downloaded_at,
+       download_count = whatsapp_download_history.download_count + 1,
+       resend_count = whatsapp_download_history.resend_count + excluded.resend_count`
+  ).bind(
+    phone, paper.path, now.toISOString(), now.toISOString(), options.isResend ? 1 : 0
+  ).run();
+  await db.prepare(
+    `INSERT INTO whatsapp_download_events
+     (id, wa_id, pdf_id, event_type, sent_at, local_day, is_bulk, is_premium)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    crypto.randomUUID(), phone, paper.path, eventType, now.toISOString(),
+    whatsappLocalDay(now), options.isBulk ? 1 : 0, options.isPremium ? 1 : 0
+  ).run();
+}
+
+async function checkDownloadLimit(db, phone, papers, premiumStatus, options = {}, now = new Date()) {
+  if (options.enabled === false) return "";
+  const day = whatsappLocalDay(now);
+  const freeDownloads = papers.filter((_, index) => !premiumStatus[index]).length;
+  if (freeDownloads) {
+    const dailyDownloads = await first(db,
+      `SELECT COUNT(*) AS count FROM whatsapp_download_events
+       WHERE wa_id = ? AND local_day = ? AND is_premium = 0`,
+      phone, day
+    );
+    if (Number(dailyDownloads?.count || 0) + freeDownloads > 3) return "free-daily";
+  }
+  if (options.isResend && premiumStatus.some(Boolean)) {
+    if (options.isBulk) {
+      const priorBulkResends = await first(db,
+        `SELECT COUNT(*) AS count FROM whatsapp_download_events
+         WHERE wa_id = ? AND local_day = ? AND event_type = 'resend' AND is_bulk = 1`,
+        phone, day
+      );
+      if (Number(priorBulkResends?.count || 0) >= 1) return "premium-bulk-resend";
+    } else {
+      const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const priorResends = await first(db,
+        `SELECT COUNT(*) AS count FROM whatsapp_download_events
+         WHERE wa_id = ? AND pdf_id = ? AND event_type = 'resend' AND sent_at >= ?`,
+        phone, papers[0]?.path || "", weekStart
+      );
+      if (Number(priorResends?.count || 0) >= 3) return "premium-single-resend";
+    }
+  }
+  return "";
+}
+
+async function claimPaperSendLock(db, phone, key, now = Date.now()) {
+  const result = await db.prepare(
+    `INSERT INTO whatsapp_send_locks (wa_id, request_key, expires_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(wa_id, request_key) DO UPDATE SET expires_at = excluded.expires_at
+     WHERE whatsapp_send_locks.expires_at <= ?`
+  ).bind(phone, key, now + 5 * 60 * 1000, now).run();
+  return result.meta?.changes === 1;
+}
+
+async function sendAlreadyCollectedPrompt(env, phone, state, paper, isBulk) {
+  state.pendingResend = { pdfId: paper.path, isBulk };
+  await saveUserState(env.DB, phone, state);
+  await sendWhatsApp(env, phone, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: `${paper.name} was already sent. Resend it or start a new request.` },
+      action: {
+        buttons: [
+          { type: "reply", reply: { id: "download:resend", title: "Resend PDF" } },
+          { type: "reply", reply: { id: "download:new", title: "New Request" } }
+        ]
+      }
+    }
+  });
+}
+
+async function downloadPapers(env, phone, state, positions, options = {}) {
   if (!state.lastResults || !state.lastResults.length) {
     await sendConfigured(env, phone, "help");
     return;
@@ -1591,7 +1803,7 @@ async function downloadPapers(env, phone, state, positions) {
   if (selectedPositions.length > 10) {
     throw new HttpError(400, "Choose no more than 10 PDFs at a time.");
   }
-  const isBulk = positions === "all";
+  const isBulk = positions === "all" || selectedPositions.length > 1 || Boolean(options.isBulk);
   const lockId = isBulk ? crypto.randomUUID() : null;
   if (isBulk) {
     const now = Date.now();
@@ -1610,6 +1822,7 @@ async function downloadPapers(env, phone, state, positions) {
   const blocked = [];
   let sentCount = 0;
   try {
+    const ready = [];
     for (const position of selectedPositions) {
       const paper = await findLastResult(env, phone, state, position);
       state.currentPaperPath = paper.path;
@@ -1618,16 +1831,106 @@ async function downloadPapers(env, phone, state, positions) {
         blocked.push(paper);
         continue;
       }
-      try {
-        await sendPaperPdf(env, phone, paper);
-        sentCount += 1;
-      } catch (error) {
-        console.error("PDF delivery failed:", paper.path, error.message);
-        failures.push(paper.name);
+      ready.push(paper);
+    }
+    if (!options.isResend) {
+      for (const paper of ready) {
+        const history = await first(env.DB,
+          "SELECT first_downloaded_at FROM whatsapp_download_history WHERE wa_id = ? AND pdf_id = ?",
+          phone, paper.path
+        );
+        if (history) {
+          await sendAlreadyCollectedPrompt(env, phone, state, paper, isBulk);
+          return;
+        }
       }
     }
+
+    const premiumStatus = await Promise.all(ready.map((paper) =>
+      hasActivePassForPaper(env.DB, phone, paper)
+    ));
+    const settings = await loadSettings(env.DB);
+    const limit = await checkDownloadLimit(env.DB, phone, ready, premiumStatus, {
+      isResend: Boolean(options.isResend),
+      isBulk,
+      enabled: downloadLimitsEnabled(settings)
+    });
+    if (limit) {
+      const message = limit === "free-daily"
+        ? "You've reached the free limit of 3 PDF downloads today."
+        : limit === "premium-bulk-resend"
+          ? "Premium bulk resends are limited to one per day."
+          : "Premium members can resend the same PDF up to 3 times in 7 days.";
+      await sendText(env, phone, message);
+      return;
+    }
+
+    const successfullySent = [];
+    if (isBulk && ready.length > 1 && bulkPdfMergingEnabled(settings)) {
+      const lockedKeys = [];
+      for (const paper of ready) {
+        const locked = await claimPaperSendLock(env.DB, phone, paper.path);
+        if (!locked) {
+          await Promise.all(lockedKeys.map((key) => env.DB.prepare(
+            "DELETE FROM whatsapp_send_locks WHERE wa_id = ? AND request_key = ?"
+          ).bind(phone, key).run()));
+          await sendText(env, phone, "A selected PDF is already being sent. Please wait for it to finish.");
+          return;
+        }
+        lockedKeys.push(paper.path);
+      }
+      try {
+        try {
+          await sendBulkPapersPdf(env, phone, ready);
+          successfullySent.push(...ready);
+        } catch (error) {
+          console.error("Bulk PDF preparation failed; sending individual PDFs:", error.message);
+          for (const paper of ready) {
+            try {
+              await sendPaperPdf(env, phone, paper);
+              successfullySent.push(paper);
+            } catch (sendError) {
+              console.error("PDF delivery failed:", paper.path, sendError.message);
+              failures.push(paper.name);
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Bulk PDF delivery failed:", error.message);
+        failures.push("Bulk PDF");
+      } finally {
+        await Promise.all(lockedKeys.map((key) => env.DB.prepare(
+          "DELETE FROM whatsapp_send_locks WHERE wa_id = ? AND request_key = ?"
+        ).bind(phone, key).run()));
+      }
+    } else {
+      for (const paper of ready) {
+        const locked = await claimPaperSendLock(env.DB, phone, paper.path);
+        if (!locked) continue;
+        try {
+          await sendPaperPdf(env, phone, paper);
+          successfullySent.push(paper);
+        } catch (error) {
+          console.error("PDF delivery failed:", paper.path, error.message);
+          failures.push(paper.name);
+        } finally {
+          await env.DB.prepare(
+            "DELETE FROM whatsapp_send_locks WHERE wa_id = ? AND request_key = ?"
+          ).bind(phone, paper.path).run();
+        }
+      }
+    }
+    for (const paper of successfullySent) {
+      const index = ready.indexOf(paper);
+      await recordPaperDownload(env.DB, phone, paper, {
+        isResend: Boolean(options.isResend),
+        isBulk,
+        isPremium: Boolean(premiumStatus[index])
+      });
+    }
+    sentCount = successfullySent.length;
     if (sentCount) await new Promise((resolve) => setTimeout(resolve, 2000));
-    if (sentCount || failures.length) {
+    if ((sentCount || failures.length) && !(isBulk && bulkPdfMergingEnabled(settings) && sentCount)) {
       const summary = renderTemplate(await loadMessage(env.DB, "bulk_sent"), {
         sent_count: sentCount,
         total_count: selectedPositions.length
@@ -1864,7 +2167,7 @@ async function handleUserMessage(env, message) {
     await sendConfigured(env, phone, "bot_locked");
     return;
   }
-  const text = typeof message.text?.body === "string" ? message.text.body.trim().slice(0, 120) : "";
+  const text = typeof message.text?.body === "string" ? message.text.body.trim().slice(0, 4096) : "";
   const interactiveId = String(
     message.interactive?.list_reply?.id || message.interactive?.button_reply?.id || ""
   ).slice(0, 120);
@@ -1874,6 +2177,27 @@ async function handleUserMessage(env, message) {
     return;
   }
   const lowered = input.toLowerCase().trim();
+  if (interactiveId === "download:resend" && state.pendingResend) {
+    const pending = state.pendingResend;
+    delete state.pendingResend;
+    await saveUserState(env.DB, phone, state);
+    const position = state.lastResults?.findIndex((paper) => paper.path === pending.pdfId) ?? -1;
+    if (position < 0) {
+      await sendConfigured(env, phone, "help");
+      return;
+    }
+    await downloadPapers(env, phone, state, [position + 1], {
+      isResend: true,
+      isBulk: pending.isBulk
+    });
+    return;
+  }
+  if (interactiveId === "download:new" && state.pendingResend) {
+    delete state.pendingResend;
+    await saveUserState(env.DB, phone, state);
+    await sendConfigured(env, phone, "help");
+    return;
+  }
   if (interactiveId && lowered === "ai:checkout") {
     state.pendingPaymentMethod = "ai_addon";
     await saveUserState(env.DB, phone, state);
@@ -2316,6 +2640,7 @@ async function handleUserMessage(env, message) {
     (state.lastSearchQuery || state.lastSearchProgram || state.pendingSearch || state.selectedCategory)
   );
   if (looksLikeFreeformQuestion(input)) {
+    if (await handleAiChat(env, phone, input)) return;
     await sendText(env, phone, state.currentPaperPath
       ? "I can only solve questions from the selected indexed paper. Send SOLVE or SOLVE Q1."
       : "I can only solve indexed S-Code PQ past questions. Pick a paper from the library first.");
@@ -2338,6 +2663,7 @@ async function handleUserMessage(env, message) {
     }
   }
   if (parsed.intent === "help" || parsed.intent === "unknown") {
+    if (await handleAiChat(env, phone, input)) return;
     if (parsed.reply) await sendText(env, phone, parsed.reply);
     else await sendConfigured(env, phone, "help");
     return;
@@ -2908,6 +3234,8 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
         botEnabled: settings.bot_enabled !== "0",
         checkoutEnabled: settings.checkout_enabled === "1",
         passLockEnabled: settings.pass_lock_enabled !== "0",
+        downloadLimitsEnabled: downloadLimitsEnabled(settings),
+        bulkPdfMergingEnabled: bulkPdfMergingEnabled(settings),
         allowPromoCombinations: settings.allow_promo_combinations === "1",
         showWhatsAppButton: settings.website_whatsapp_cta_enabled === "1",
         aiSolverEnabled: settings.ai_solver_enabled === "true",
@@ -2967,6 +3295,12 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     if ("botEnabled" in body) entries.push(["bot_enabled", boolField(body.botEnabled, "Bot status")]);
     if ("passLockEnabled" in body) {
       entries.push(["pass_lock_enabled", boolField(body.passLockEnabled, "Pass lock")]);
+    }
+    if ("downloadLimitsEnabled" in body) {
+      entries.push(["download_limits_enabled", boolField(body.downloadLimitsEnabled, "Download limits")]);
+    }
+    if ("bulkPdfMergingEnabled" in body) {
+      entries.push(["bulk_merge_enabled", boolField(body.bulkPdfMergingEnabled, "Bulk PDF merging")]);
     }
     if ("checkoutEnabled" in body) {
       const enabled = boolField(body.checkoutEnabled, "Checkout status");
@@ -3582,6 +3916,12 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     enforceMessageRateLimit,
     hasPassForPaper,
     canUseAiSolver,
+    bulkPdfMergingEnabled,
+    claimPaperSendLock,
+    checkDownloadLimit,
+    downloadPapers,
+    downloadLimitsEnabled,
+    handleAiChat,
     parseQueryWithGemini,
     localQueryResult,
     searchFiltersFromQuery,
@@ -3605,11 +3945,13 @@ async function calculatePromotions(db, codes, phone, originalAmount, combination
     renderTemplate,
     searchPapers,
     scorePaperMatch,
+    sendBulkPapersPdf,
     summarizePremiumAnalytics,
     handleAiSolve,
     completePaidPayment,
     handleUserMessage,
     validateDate,
     validateTimeZone,
+    whatsappLocalDay,
     verifyHmac
   };

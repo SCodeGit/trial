@@ -764,6 +764,8 @@
           <div class="grid">
             <label class="inline-check"><input id="bot-enabled" type="checkbox"> Bot enabled</label>
             <label class="inline-check"><input id="pass-lock-enabled" type="checkbox"> Require a pass to download PDFs</label>
+            <label class="inline-check"><input id="download-limits-enabled" type="checkbox"> Enforce daily and premium resend limits</label>
+            <label class="inline-check"><input id="bulk-pdf-merging-enabled" type="checkbox"> Merge bulk PDFs into one file</label>
             <label class="inline-check"><input id="checkout-enabled" type="checkbox"> Paid checkout enabled</label>
             <label class="inline-check"><input id="combine-promos" type="checkbox"> Allow compatible promo codes to combine</label>
             <label class="inline-check"><input id="whatsapp-cta-enabled" type="checkbox"> Show WhatsApp PDF button on the public website</label>
@@ -1151,6 +1153,8 @@
       renderPremiumAnalytics(data.premium);
       document.getElementById("bot-enabled").checked = data.settings.botEnabled;
       document.getElementById("pass-lock-enabled").checked = data.settings.passLockEnabled;
+      document.getElementById("download-limits-enabled").checked = data.settings.downloadLimitsEnabled;
+      document.getElementById("bulk-pdf-merging-enabled").checked = data.settings.bulkPdfMergingEnabled;
       document.getElementById("checkout-enabled").checked = data.settings.checkoutEnabled;
       document.getElementById("combine-promos").checked = data.settings.allowPromoCombinations;
       document.getElementById("whatsapp-cta-enabled").checked = data.settings.showWhatsAppButton;
@@ -1546,6 +1550,8 @@
       run("save-settings", {
         botEnabled: document.getElementById("bot-enabled").checked,
         passLockEnabled: document.getElementById("pass-lock-enabled").checked,
+        downloadLimitsEnabled: document.getElementById("download-limits-enabled").checked,
+        bulkPdfMergingEnabled: document.getElementById("bulk-pdf-merging-enabled").checked,
         checkoutEnabled: document.getElementById("checkout-enabled").checked,
         allowPromoCombinations: document.getElementById("combine-promos").checked,
         showWhatsAppButton: document.getElementById("whatsapp-cta-enabled").checked,
